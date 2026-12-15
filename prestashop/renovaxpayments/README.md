@@ -5,7 +5,7 @@ Integración para que tu tienda **PrestaShop** cobre con **RENOVAX Payments**
 RENOVAX Payments envía un webhook firmado y el pedido se crea (o se acredita)
 automáticamente.
 
-Compatible con **PrestaShop 1.7.x, 8.x y 9.x** (PHP 7.2 → 8.3).
+Compatible con **PrestaShop 1.7.7+, 8.x y 9.x** (PHP 7.2 → 8.3).
 
 ---
 
@@ -23,15 +23,17 @@ renovaxpayments/
 │   ├── validation.php
 │   ├── webhook.php
 │   ├── return.php
-│   └── cancel.php
+│   ├── cancel.php
+│   └── details.php
 ├── sql/
 │   ├── install.php
 │   └── uninstall.php
 ├── translations/
-│   ├── en.xlf  es.xlf  fr.xlf  pt.xlf  ru.xlf  ar.xlf
-└── views/templates/
-    ├── front/return.tpl
-    └── hook/payment_return.tpl
+│   └── ar-SA/ de-DE/ es-ES/ fr-FR/ it-IT/ pt-BR/ pt-PT/ ru-RU/
+├── upgrade/
+└── views/
+    ├── img/icon.png
+    └── templates/
 ```
 
 Sube la carpeta `renovaxpayments/` a `modules/` de tu tienda. La instalación
@@ -43,11 +45,11 @@ crea la tabla `ps_renovax_events` (idempotencia de webhooks).
 
 | Requisito | Detalle |
 | --- | --- |
-| PrestaShop | 1.7.x, 8.x o 9.x |
+| PrestaShop | 1.7.7+, 8.x o 9.x |
 | PHP | 7.2+ con extensiones `curl`, `hash` y `json` |
 | HTTPS | Obligatorio — RENOVAX Payments solo entrega webhooks a URLs `https://` |
 | Salida HTTPS | TCP 443 abierto hacia `payments.renovax.net` |
-| MySQL/MariaDB | InnoDB (para el `INSERT IGNORE` por `event_id`) |
+| MySQL/MariaDB | InnoDB  |
 | Cuenta RENOVAX Payments | Merchant activo en [payments.renovax.net](https://payments.renovax.net) con al menos un método de pago configurado |
 
 ---
@@ -99,6 +101,9 @@ https://TU-TIENDA/index.php?fc=module&module=renovaxpayments&controller=webhook
 
 En la configuración del merchant en RENOVAX Payments, pega esa URL en el campo
 `webhook_url`. Listo.
+
+Usa **un merchant por tienda**: cada merchant solo avisa a una URL, y los pagos de otra
+tienda se rechazan.
 
 ### Paso 5 — Activar el método de pago
 
@@ -185,7 +190,7 @@ Customer ── checkout ──▶ validation.php ──▶ POST /api/v1/merchan
                                                        │
                                                   webhook
                                                        ▼
-RENOVAX Payments ──▶ POST /…&controller=webhook ──▶ HMAC OK ──▶ DB commit ──▶ 200
+RENOVAX Payments ──▶ POST /…&controller=webhook ──▶ HMAC OK ──▶ pedido ──▶ 200
                                                                        │
                                                                  validateOrder
                                                                   → PS_OS_PAYMENT
@@ -197,28 +202,43 @@ RENOVAX Payments ──▶ POST /…&controller=webhook ──▶ HMAC OK ──
   por lo que puedes localizar el pago desde el back office.
 - La idempotencia se aplica por `X-Renovax-Event-Id` en la tabla
   `ps_renovax_events`. Reentregas devuelven 200 sin efectos secundarios.
-- El registro del evento y el cambio del pedido se confirman antes del HTTP 200. Un error de procesamiento devuelve 503.
+- El evento se registra cuando el pedido ya está guardado. Un error de procesamiento devuelve 503 y RENOVAX Payments reintenta.
+- El pedido se crea con el importe **realmente facturado**. Si el carrito cambió mientras se pagaba, queda en `PS_OS_ERROR`
+  con una nota: revísalo antes de enviar.
+- Si el invoice caducó o el carrito cambió, volver a pulsar «Pagar» crea un invoice nuevo; si no, reutiliza el mismo.
+
+### Botón «Detalles de la orden»
+
+El módulo envía `order_url` al crear el invoice, y el checkout muestra un botón que abre una página de
+solo lectura de tu tienda: productos, envío, descuentos, impuestos y total. Quien paga puede comprobar
+qué está pagando, sin iniciar sesión.
+
+- Antes de pagar muestra el carrito; cuando ya existe, el pedido.
+- No contiene datos personales y no se indexa en buscadores.
+- El enlace va firmado con la clave de la tienda (`_COOKIE_KEY_`) y solo sirve para ese carrito; alterado, da 404.
+  No caduca: quien lo tenga puede ver esa página.
+- Si no se puede generar una dirección válida, el pago sigue adelante sin el botón.
 
 ### Estados mapeados
 
 | Evento RENOVAX Payments | Acción en PrestaShop |
 | --- | --- |
 | `invoice.paid` | crea la order en `PS_OS_PAYMENT` (o cambia el estado si ya existe) |
-| `invoice.overpaid` | igual + nota privada "OVERPAID gross/net/fee" |
-| `invoice.partial` | estado `RENOVAX Payments — Pago parcial` (creado en la instalación) |
-| `invoice.expired` | si la order existe sin pagar → `PS_OS_CANCELED` |
+| `invoice.overpaid` | igual; la nota del pedido indica lo facturado y lo recibido |
+| `invoice.partial` | ninguna: no hay pedido hasta el pago completo. Queda en *Logs* |
+| `invoice.expired` | ninguna: un pedido de ese carrito pagado por otro medio no se toca |
 
 ---
 
 ## 6. Reembolsos
 
-Cuando creas un **Standard Refund** o **Partial Refund** desde el back office,
-el módulo llama a `POST /api/v1/merchant/invoices/{id}/refund` con el monto
-del slip y el motivo (campo *cancelNote*).
+Al crear un **reembolso estándar** o **parcial** con factura por abono, el módulo llama a
+`POST /api/v1/merchant/invoices/{id}/refund` con el importe del abono, convertido a la moneda
+recibida al cambio con que se cobró y redondeado hacia abajo. Si eliges generar un vale, no se
+devuelve dinero.
 
-El resultado se registra como nota privada en el pedido. Si la API rechaza el
-reembolso (por ejemplo: invoice no apto), la nota lo refleja y debes resolverlo
-desde RENOVAX Payments directamente.
+El resultado queda en la **nota del pedido**. Si la API lo rechaza, o no se conoce el cambio
+(pagos anteriores a la versión 1.1.0), la nota lo dice y debes hacerlo desde RENOVAX Payments.
 
 ---
 
@@ -229,8 +249,9 @@ desde RENOVAX Payments directamente.
 | `401 invalid_signature` en los logs | WAF reescribe el body, o el secret está mal copiado | Sigue la sección 4. Reemite el secret en RENOVAX Payments si dudas. |
 | `webhook_secret_not_configured` | Falta el secret en la config del módulo | Pega el secret en *Configure*. |
 | El pago se completa pero el pedido no aparece | El webhook no llegó (firewall) o `ps_cart_id` se perdió | Mira el log `[renovax]`; verifica conectividad en `support`. |
-| `invoice mismatch order=… stored=… incoming=…` | Webhook obsoleto/duplicado de otra invoice | Ignorable si el pedido ya está pagado; se rechaza por seguridad. |
-| `cart load failed: id=…` | El carrito fue eliminado entre la creación del invoice y el webhook | Pide al cliente reintentar; el invoice expirará por TTL. |
+| El pedido sale en «Error en pago» | Lo pagado no coincide con el pedido | Lee la nota del pedido y decide si cobrar la diferencia o devolver. |
+| `paid invoice … without a known cart` | El carrito se borró antes del webhook | Devuelve el pago desde RENOVAX Payments. |
+| `paid invoice … is from another shop` | Dos tiendas comparten merchant | Crea un merchant por tienda. |
 | El módulo no aparece en checkout | Bearer Token o Webhook Secret vacíos | Configúralos. El módulo se auto-oculta si faltan. |
 | `Settings updated.` pero sigue sin funcionar | Cache de PrestaShop | Back office → *Advanced Parameters → Performance → Clear cache*. |
 

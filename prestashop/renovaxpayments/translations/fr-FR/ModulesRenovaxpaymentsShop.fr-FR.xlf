@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file original="renovaxpayments" source-language="en-US" target-language="fr-FR" datatype="plaintext">
+    <body>
+      <trans-unit id="44b5c9fa000917ab5298c433fbf6363c">
+        <source>Awaiting payment confirmation</source>
+        <target>En attente de confirmation du paiement</target>
+      </trans-unit>
+      <trans-unit id="4f65c817c3a6e472aedb52c070158ef3">
+        <source>Could not start the payment. Please try again or contact support.</source>
+        <target>Impossible de démarrer le paiement. Réessayez ou contactez le support.</target>
+      </trans-unit>
+      <trans-unit id="21e2e2629ef5bd5904c93617d72db8c0">
+        <source>If you have any question, please contact %shop%.</source>
+        <target>Pour toute question, contactez %shop%.</target>
+      </trans-unit>
+      <trans-unit id="6f40731ef5f1804d0ae2f5069b33aa1c">
+        <source>Pay with RENOVAX Payments</source>
+        <target>Payer avec RENOVAX Payments</target>
+      </trans-unit>
+      <trans-unit id="2118394d93f88e70294c866810f90b87">
+        <source>Pay with crypto, card or PayPal via RENOVAX Payments. You will be redirected to a secure checkout.</source>
+        <target>Payez en crypto, carte ou PayPal via RENOVAX Payments. Vous serez redirigé vers une caisse sécurisée.</target>
+      </trans-unit>
+      <trans-unit id="fef4747f51c35bb127881b69d086e157">
+        <source>Payment received. Thank you!</source>
+        <target>Paiement reçu. Merci !</target>
+      </trans-unit>
+      <trans-unit id="51407551dd2fe493a127767a53da2263">
+        <source>Payment was cancelled. You can choose another payment method or retry.</source>
+        <target>Le paiement a été annulé. Vous pouvez choisir un autre moyen de paiement ou réessayer.</target>
+      </trans-unit>
+      <trans-unit id="d76fcab88b6f1dfb30193bdd6ec27c62">
+        <source>Thanks — we are awaiting payment confirmation. Your order will be updated automatically once RENOVAX Payments confirms the transaction.</source>
+        <target>Merci — nous attendons la confirmation du paiement. Votre commande sera mise à jour automatiquement dès que RENOVAX Payments confirmera la transaction.</target>
+      </trans-unit>
+      <trans-unit id="d38b98405105cefc3decc1c9e8e34aa3">
+        <source>You can close this page; you will receive an email when the payment is confirmed.</source>
+        <target>Vous pouvez fermer cette page ; vous recevrez un e-mail dès que le paiement sera confirmé.</target>
+      </trans-unit>
+      <trans-unit id="b0be46116a577331068b080a9dd8f1c2">
+        <source>Your payment does not match the order. We are reviewing it.</source>
+        <target>Votre paiement ne correspond pas à la commande. Nous le vérifions.</target>
+      </trans-unit>
+      <trans-unit id="f5d74ea75357b5e139854c14f8e24fe3">
+        <source>Order details</source>
+        <target>Détails de la commande</target>
+      </trans-unit>
+      <trans-unit id="7a4ebfb4228a1cc726cd6288a01814f4">
+        <source>Order %reference%</source>
+        <target>Commande %reference%</target>
+      </trans-unit>
+      <trans-unit id="2194aaec8cc7086ab0e93f74547e5f53">
+        <source>Subtotal</source>
+        <target>Sous-total</target>
+      </trans-unit>
+      <trans-unit id="9d5bf15117441a1b52eb1f0808e4aad3">
+        <source>Discounts</source>
+        <target>Réductions</target>
+      </trans-unit>
+      <trans-unit id="ea9cf7e47ff33b2be14e6dd07cbcefc6">
+        <source>Shipping</source>
+        <target>Livraison</target>
+      </trans-unit>
+      <trans-unit id="484f5a79672cebe198ebdde45a1d672f">
+        <source>Gift wrapping</source>
+        <target>Emballage cadeau</target>
+      </trans-unit>
+      <trans-unit id="6809e0546c9afe722baa3848a94ae767">
+        <source>Taxes included</source>
+        <target>Taxes incluses</target>
+      </trans-unit>
+      <trans-unit id="96b0141273eabab320119c467cdcaf17">
+        <source>Total</source>
+        <target>Total</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

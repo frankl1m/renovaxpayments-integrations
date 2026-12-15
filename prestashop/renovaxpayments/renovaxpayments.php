@@ -6,7 +6,7 @@
  * Ethereum, Polygon, Arbitrum, Base, Optimism, Avalanche, Tron, Solana...),
  * Stripe (cards), PayPal and more — all behind a single hosted checkout.
  *
- * Compatible with PrestaShop 1.7.x, 8.x and 9.x (PHP 7.2 → 8.3).
+ * Compatible with PrestaShop 1.7.7+, 8.x and 9.x (PHP 7.2 → 8.3).
  */
 
 if (!defined('_PS_VERSION_')) {
@@ -23,34 +23,38 @@ class RenovaxPayments extends PaymentModule
     const CONFIG_WEBHOOK_SECRET  = 'RENOVAX_WEBHOOK_SECRET';
     const CONFIG_INVOICE_TTL_MIN = 'RENOVAX_INVOICE_TTL_MIN';
     const CONFIG_DEBUG_LOG       = 'RENOVAX_DEBUG_LOG';
-    const CONFIG_OS_PARTIAL      = 'RENOVAX_OS_PARTIAL';
 
     public function __construct()
     {
         $this->name                   = 'renovaxpayments';
         $this->tab                    = 'payments_gateways';
-        $this->version                = '1.0.0';
+        $this->version                = '1.2.0';
         $this->author                 = 'RENOVAX Payments';
-        $this->controllers            = array('validation', 'webhook', 'return', 'cancel');
+        $this->controllers            = array('validation', 'webhook', 'return', 'cancel', 'details');
         $this->currencies             = true;
         $this->currencies_mode        = 'checkbox';
         $this->bootstrap              = true;
         $this->need_instance          = 0;
-        $this->ps_versions_compliancy = array('min' => '1.7.0.0', 'max' => '9.99.99');
+        $this->ps_versions_compliancy = array('min' => '1.7.7.0', 'max' => '9.99.99');
 
         parent::__construct();
 
-        $this->displayName = $this->trans('RENOVAX Payments', array(), 'Modules.Renovaxpayments.Admin');
+        $this->displayName = 'RENOVAX Payments';
         $this->description = $this->trans(
             'Multi-platform payment gateway: Crypto (USDT, USDC, EURC, DAI on multiple chains), Stripe (cards), PayPal and more — single hosted checkout.',
             array(),
             'Modules.Renovaxpayments.Admin'
         );
         $this->confirmUninstall = $this->trans(
-            'Uninstall RENOVAX Payments? Configuration will be removed; the events table is preserved unless you tick "purge data".',
+            'Uninstall RENOVAX Payments? Its settings will be removed; the payment events are kept.',
             array(),
             'Modules.Renovaxpayments.Admin'
         );
+    }
+
+    public function isUsingNewTranslationSystem()
+    {
+        return true;
     }
 
     public function install()
@@ -66,8 +70,6 @@ class RenovaxPayments extends PaymentModule
         if (!$this->installSql()) {
             return false;
         }
-
-        $this->installPartialOrderState();
 
         Configuration::updateValue(self::CONFIG_API_BASE_URL,    'https://payments.renovax.net');
         Configuration::updateValue(self::CONFIG_BEARER_TOKEN,    '');
@@ -87,7 +89,6 @@ class RenovaxPayments extends PaymentModule
         Configuration::deleteByName(self::CONFIG_WEBHOOK_SECRET);
         Configuration::deleteByName(self::CONFIG_INVOICE_TTL_MIN);
         Configuration::deleteByName(self::CONFIG_DEBUG_LOG);
-        Configuration::deleteByName(self::CONFIG_OS_PARTIAL);
 
         if ($purge) {
             include dirname(__FILE__) . '/sql/uninstall.php';
@@ -96,38 +97,9 @@ class RenovaxPayments extends PaymentModule
         return parent::uninstall();
     }
 
-    private function installSql()
+    public function installSql()
     {
-        include dirname(__FILE__) . '/sql/install.php';
-        return true;
-    }
-
-    private function installPartialOrderState()
-    {
-        if ((int) Configuration::get(self::CONFIG_OS_PARTIAL) > 0) {
-            return;
-        }
-
-        $os                  = new OrderState();
-        $os->name            = array();
-        $os->color           = '#f1c40f';
-        $os->paid            = 0;
-        $os->logable         = 0;
-        $os->delivery        = 0;
-        $os->invoice         = 0;
-        $os->shipped         = 0;
-        $os->hidden          = 0;
-        $os->module_name     = $this->name;
-        $os->send_email      = 0;
-        $os->template        = '';
-
-        foreach (Language::getLanguages(false) as $lang) {
-            $os->name[(int) $lang['id_lang']] = 'RENOVAX Payments — Pago parcial';
-        }
-
-        if ($os->add()) {
-            Configuration::updateValue(self::CONFIG_OS_PARTIAL, (int) $os->id);
-        }
+        return include dirname(__FILE__) . '/sql/install.php';
     }
 
     /* ---------------------------------------------------------------------
@@ -150,8 +122,13 @@ class RenovaxPayments extends PaymentModule
                 $output .= $this->displayError($this->trans('Invoice TTL must be between 1 and 1440 minutes.', array(), 'Modules.Renovaxpayments.Admin'));
             } else {
                 Configuration::updateValue(self::CONFIG_API_BASE_URL,    $apiBase);
-                Configuration::updateValue(self::CONFIG_BEARER_TOKEN,    $token);
-                Configuration::updateValue(self::CONFIG_WEBHOOK_SECRET,  $secret);
+                // Password fields are always rendered empty: blank means "unchanged".
+                if ($token !== '') {
+                    Configuration::updateValue(self::CONFIG_BEARER_TOKEN, $token);
+                }
+                if ($secret !== '') {
+                    Configuration::updateValue(self::CONFIG_WEBHOOK_SECRET, $secret);
+                }
                 Configuration::updateValue(self::CONFIG_INVOICE_TTL_MIN, $ttl);
                 Configuration::updateValue(self::CONFIG_DEBUG_LOG,       $debug ? 1 : 0);
                 $output .= $this->displayConfirmation($this->trans('Settings updated.', array(), 'Modules.Renovaxpayments.Admin'));
@@ -184,14 +161,16 @@ class RenovaxPayments extends PaymentModule
                         'label'    => $this->trans('Bearer Token', array(), 'Modules.Renovaxpayments.Admin'),
                         'name'     => self::CONFIG_BEARER_TOKEN,
                         'required' => true,
-                        'desc'     => $this->trans('Merchant token in RENOVAX Payments. Generate it at: Merchants → Edit → API Tokens → Create. Shown only once — copy and paste here without spaces.', array(), 'Modules.Renovaxpayments.Admin'),
+                        'desc'     => $this->trans('Merchant token in RENOVAX Payments. Generate it at: Merchants → Edit → API Tokens → Create. Shown only once — copy and paste here without spaces.', array(), 'Modules.Renovaxpayments.Admin')
+                            . ' ' . $this->trans('Leave blank to keep the saved one.', array(), 'Modules.Renovaxpayments.Admin'),
                     ),
                     array(
                         'type'     => 'password',
                         'label'    => $this->trans('Webhook Secret', array(), 'Modules.Renovaxpayments.Admin'),
                         'name'     => self::CONFIG_WEBHOOK_SECRET,
                         'required' => true,
-                        'desc'     => $this->trans('Merchant HMAC secret (visible on the merchant edit page in RENOVAX Payments). Validates the X-Renovax-Signature header on incoming webhooks.', array(), 'Modules.Renovaxpayments.Admin'),
+                        'desc'     => $this->trans('Merchant HMAC secret (visible on the merchant edit page in RENOVAX Payments). Validates the X-Renovax-Signature header on incoming webhooks.', array(), 'Modules.Renovaxpayments.Admin')
+                            . ' ' . $this->trans('Leave blank to keep the saved one.', array(), 'Modules.Renovaxpayments.Admin'),
                     ),
                     array(
                         'type'  => 'html',
@@ -231,7 +210,7 @@ class RenovaxPayments extends PaymentModule
         $helper->module                    = $this;
         $helper->name_controller           = $this->name;
         $helper->token                     = Tools::getAdminTokenLite('AdminModules');
-        $helper->currentIndex              = AdminController::$currentIndex . '&configure=' . $this->name;
+        $helper->currentIndex              = $this->context->link->getAdminLink('AdminModules', false, array(), array('configure' => $this->name));
         $helper->default_form_language     = (int) Configuration::get('PS_LANG_DEFAULT');
         $helper->allow_employee_form_lang  = (int) Configuration::get('PS_LANG_DEFAULT');
         $helper->title                     = $this->displayName;
@@ -239,11 +218,11 @@ class RenovaxPayments extends PaymentModule
         $helper->table                     = $this->table;
         $helper->submit_action             = 'submit_' . $this->name;
         $helper->fields_value = array(
-            self::CONFIG_API_BASE_URL    => Configuration::get(self::CONFIG_API_BASE_URL, 'https://payments.renovax.net'),
-            self::CONFIG_BEARER_TOKEN    => Configuration::get(self::CONFIG_BEARER_TOKEN, ''),
-            self::CONFIG_WEBHOOK_SECRET  => Configuration::get(self::CONFIG_WEBHOOK_SECRET, ''),
-            self::CONFIG_INVOICE_TTL_MIN => Configuration::get(self::CONFIG_INVOICE_TTL_MIN, 15),
-            self::CONFIG_DEBUG_LOG       => Configuration::get(self::CONFIG_DEBUG_LOG, 0),
+            self::CONFIG_API_BASE_URL    => Configuration::get(self::CONFIG_API_BASE_URL),
+            self::CONFIG_BEARER_TOKEN    => Configuration::get(self::CONFIG_BEARER_TOKEN),
+            self::CONFIG_WEBHOOK_SECRET  => Configuration::get(self::CONFIG_WEBHOOK_SECRET),
+            self::CONFIG_INVOICE_TTL_MIN => Configuration::get(self::CONFIG_INVOICE_TTL_MIN),
+            self::CONFIG_DEBUG_LOG       => Configuration::get(self::CONFIG_DEBUG_LOG),
         );
 
         return $helper->generateForm(array($fields_form));
@@ -293,7 +272,8 @@ class RenovaxPayments extends PaymentModule
         }
 
         $this->context->smarty->assign(array(
-            'shop_name' => $this->context->shop->name,
+            'shop_name'    => $this->context->shop->name,
+            'renovax_paid' => (bool) $params['order']->hasBeenPaid(),
         ));
 
         return $this->display(__FILE__, 'views/templates/hook/payment_return.tpl');
@@ -318,47 +298,80 @@ class RenovaxPayments extends PaymentModule
             return;
         }
 
-        $amount = 0.0;
-        if (Tools::getIsset('partialRefundProduct') && is_array(Tools::getValue('partialRefundProduct'))) {
-            foreach ((array) Tools::getValue('partialRefundProduct') as $line) {
-                $amount += (float) (is_array($line) ? array_sum($line) : $line);
-            }
-        }
-        $partialShipping = (float) Tools::getValue('partialRefundShippingCost', 0);
-        $amount += $partialShipping;
-        if ($amount <= 0) {
-            $amount = (float) $order->total_paid_real;
+        $form = (array) Tools::getValue('cancel_product', array());
+        if (!empty($form['voucher'])) {
+            return; // the customer gets a voucher instead of the money
         }
 
-        $reason = (string) Tools::getValue('cancelNote', '');
+        $slip = isset($params['orderSlipCreated']) ? $params['orderSlipCreated'] : new OrderSlip((int) Db::getInstance()->getValue(
+            'SELECT MAX(`id_order_slip`) FROM `' . _DB_PREFIX_ . 'order_slip` WHERE `id_order` = ' . (int) $order->id,
+            false
+        ));
+        $amount = (float) $slip->total_shipping_tax_incl;
+        foreach ((array) $params['productList'] as $line) {
+            $amount += (float) $line['total_refunded_tax_incl'];
+        }
+        // Same default as PrestaShop: the initial voucher is not money the customer paid.
+        if ((int) (isset($form['voucher_refund_type']) ? $form['voucher_refund_type'] : 1) === 1) {
+            $amount -= (float) $order->total_discounts_tax_incl;
+        }
+        $paid = 0.0;
+        foreach ($order->getOrderPayments() as $payment) {
+            $paid += (float) $payment->amount;
+        }
+        $amount = min($amount, $paid);
+
+        // The API refunds in the currency that was received, not in the one of the order.
+        $received = self::toReceivedCurrency($amount, $this->getFxRate($invoiceId));
 
         try {
-            $client = new RenovaxApiClient();
-            $client->refundInvoice($invoiceId, $amount, $reason);
-
-            $msg = new Message();
-            $msg->message = sprintf(
-                '[renovax] Refund posted: %s %s on invoice %s.',
-                number_format($amount, 2, '.', ''),
-                $order->getOrdersTotalPaid() ? Currency::getIsoCodeById((int) $order->id_currency) : '',
-                $invoiceId
-            );
-            $msg->id_order = (int) $order->id;
-            $msg->private  = 1;
-            $msg->add();
+            if ($received === null) {
+                throw new RuntimeException($this->trans('the amount received for this order is not known', array(), 'Modules.Renovaxpayments.Admin'));
+            }
+            (new RenovaxApiClient())->refundInvoice($invoiceId, $received, 'PrestaShop ' . $order->reference);
+            $this->addNote($order, $this->trans(
+                'RENOVAX Payments: refund of %amount% %currency% requested (invoice %invoice%).',
+                array('%amount%' => number_format($amount, 2, '.', ''), '%currency%' => Currency::getIsoCodeById((int) $order->id_currency), '%invoice%' => $invoiceId),
+                'Modules.Renovaxpayments.Admin'
+            ));
         } catch (Exception $e) {
             RenovaxLogger::error('refund failed: ' . $e->getMessage(), (int) $order->id);
-            $msg = new Message();
-            $msg->message  = '[renovax] Refund failed: ' . Tools::substr($e->getMessage(), 0, 500);
-            $msg->id_order = (int) $order->id;
-            $msg->private  = 1;
-            $msg->add();
+            $this->addNote($order, $this->trans(
+                'RENOVAX Payments: the refund of %amount% %currency% was NOT confirmed. Check it in RENOVAX Payments and do it there if needed (invoice %invoice%): %reason%',
+                array('%amount%' => number_format($amount, 2, '.', ''), '%currency%' => Currency::getIsoCodeById((int) $order->id_currency), '%invoice%' => $invoiceId, '%reason%' => Tools::substr($e->getMessage(), 0, 300)),
+                'Modules.Renovaxpayments.Admin'
+            ));
         }
     }
 
     /* ---------------------------------------------------------------------
      * Helpers
      * --------------------------------------------------------------------- */
+    /** Rounded down, so it never exceeds what was received. Null when it cannot be known. */
+    public static function toReceivedCurrency($amount, $fxRate)
+    {
+        $received = $fxRate > 0 ? floor(round($amount / $fxRate * 100, 4)) / 100 : 0;
+
+        return $received > 0 ? number_format($received, 2, '.', '') : null;
+    }
+
+    /** Units of the order currency per unit received; 0 if unknown. */
+    private function getFxRate($invoiceId)
+    {
+        return (float) Db::getInstance()->getValue(
+            'SELECT `fx_rate` FROM `' . _DB_PREFIX_ . 'renovax_events` '
+            . 'WHERE `invoice_id` = "' . pSQL($invoiceId) . '" AND `fx_rate` IS NOT NULL',
+            false
+        );
+    }
+
+    /** Private order note: unlike Message, it is shown in the order page of every supported version. */
+    public function addNote(Order $order, $text)
+    {
+        $order->note = trim($order->note . "\n" . strip_tags($text));
+        Db::getInstance()->update('orders', array('note' => pSQL($order->note)), '`id_order` = ' . (int) $order->id);
+    }
+
     private function checkCurrency(Cart $cart)
     {
         $currency_order    = new Currency((int) $cart->id_currency);
@@ -374,6 +387,26 @@ class RenovaxPayments extends PaymentModule
         return false;
     }
 
+    /** Signature of the public details link. Not the cart's secure_key, which is the customer's and would be exposed. */
+    public static function detailsToken($idCart)
+    {
+        $secret = defined('_COOKIE_KEY_') ? (string) _COOKIE_KEY_ : '';
+
+        return $idCart > 0 && $secret !== '' ? hash_hmac('sha256', 'renovaxpayments-details|' . (int) $idCart, $secret) : '';
+    }
+
+    /** Empty if it would not be a valid order_url: the API would reject the whole invoice. */
+    public function detailsUrl($idCart)
+    {
+        $token = self::detailsToken($idCart);
+        if ($token === '') {
+            return '';
+        }
+        $url = (string) $this->context->link->getModuleLink($this->name, 'details', array('id_cart' => (int) $idCart, 'token' => $token), true);
+
+        return strlen($url) <= 2048 && preg_match('#^https?://#i', $url) && filter_var($url, FILTER_VALIDATE_URL) ? $url : '';
+    }
+
     public function getInvoiceIdFromOrder(Order $order)
     {
         $payments = $order->getOrderPayments();
@@ -387,7 +420,7 @@ class RenovaxPayments extends PaymentModule
         $row = Db::getInstance()->getRow(
             'SELECT `invoice_id` FROM `' . _DB_PREFIX_ . 'renovax_events` '
             . 'WHERE `id_order` = ' . (int) $order->id . ' AND `invoice_id` <> "" '
-            . 'ORDER BY `received_at` DESC LIMIT 1'
+            . 'ORDER BY `received_at` DESC'
         );
         return $row && !empty($row['invoice_id']) ? (string) $row['invoice_id'] : '';
     }

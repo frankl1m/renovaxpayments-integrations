@@ -9,7 +9,7 @@
 
 {block name='page_content'}
   <div class="rnx-await">
-    <p>{l s='Thanks — we are awaiting payment confirmation. Your order will be updated automatically once RENOVAX confirms the transaction.' d='Modules.Renovaxpayments.Shop'}</p>
+    <p>{l s='Thanks — we are awaiting payment confirmation. Your order will be updated automatically once RENOVAX Payments confirms the transaction.' d='Modules.Renovaxpayments.Shop'}</p>
     <p>{l s='You can close this page; you will receive an email when the payment is confirmed.' d='Modules.Renovaxpayments.Shop'}</p>
   </div>
 {/block}

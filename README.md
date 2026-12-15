@@ -47,6 +47,7 @@ The checkout can show an **Order details** button so customers can review what t
 | WooCommerce | Order in the customer's account, or the order payment page for guests |
 | Magento 2 | Order in the customer's account, or the order lookup form for guests |
 | Shopify | Order status page |
+| PrestaShop | Read-only page with the cart or order, signed link without sign-in |
 | WHMCS / DHRU Fusion | Invoice |
 | Saleor | The `orderUrl` your storefront passes in the `transactionInitialize` `data` |
 
@@ -108,6 +109,7 @@ El checkout puede mostrar un botón **Detalles de la orden** para que el cliente
 | WooCommerce | Pedido en la cuenta del cliente, o página de pago del pedido para invitados |
 | Magento 2 | Pedido en la cuenta del cliente, o formulario de consulta para invitados |
 | Shopify | Página de estado del pedido |
+| PrestaShop | Página de solo lectura con el carrito o el pedido, enlace firmado sin iniciar sesión |
 | WHMCS / DHRU Fusion | Factura |
 | Saleor | La `orderUrl` que tu tienda pase en el `data` de `transactionInitialize` |
 

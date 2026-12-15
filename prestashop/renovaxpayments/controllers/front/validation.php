@@ -41,7 +41,7 @@ class RenovaxPaymentsValidationModuleFrontController extends ModuleFrontControll
             }
         }
         if (!$authorized) {
-            $this->errorAndBack('Payment method is not available.');
+            $this->errorAndBack();
             return;
         }
 
@@ -68,7 +68,6 @@ class RenovaxPaymentsValidationModuleFrontController extends ModuleFrontControll
             'amount'             => $totalStr,
             'currency'           => $currency->iso_code,
             'description'        => sprintf('PrestaShop cart #%d', (int) $cart->id),
-            'client_remote_id'   => (string) $cart->id,
             'success_url'        => $successUrl,
             'cancel_url'         => $cancelUrl,
             'expires_in_minutes' => $ttl,
@@ -81,41 +80,63 @@ class RenovaxPaymentsValidationModuleFrontController extends ModuleFrontControll
             ),
         );
 
+        $orderUrl = $this->module->detailsUrl((int) $cart->id);
+        if ($orderUrl !== '') {
+            $payload['order_url'] = $orderUrl;
+        }
+
+        // The API always answers with the first invoice of a client_remote_id, even if it expired or
+        // has another amount: the id identifies the shop, the cart and what is being charged.
+        $base     = $cart->id . '-' . substr(hash('sha256', $cart->secure_key . '|' . $totalStr . '|' . $currency->iso_code . '|' . Tools::getShopDomainSsl()), 0, 16);
+        $payload['client_remote_id'] = $base;
         try {
-            $client   = new RenovaxApiClient();
-            $response = $client->createInvoice($payload);
-        } catch (RenovaxApiException $e) {
-            RenovaxLogger::error('createInvoice failed: ' . $e->renovaxCode . ' ' . $e->getMessage());
-            $this->errorAndBack($e->getMessage());
-            return;
+            $client = new RenovaxApiClient();
+            for ($try = 0; $try < 10; ++$try) {
+                $response = $client->createInvoice($payload);
+                if (empty($response['pay_url']) || empty($response['id'])) {
+                    throw new RuntimeException('incomplete response: ' . json_encode($response));
+                }
+                $state = self::invoiceState($response);
+                if ($state !== 'dead') {
+                    break;
+                }
+                // Derived from the dead invoice, so a double click still gets a single new one.
+                $payload['client_remote_id'] = $base . '-' . substr(hash('sha256', $response['id']), 0, 16);
+            }
+            if ($state === 'dead') {
+                throw new RuntimeException('too many expired invoices for cart ' . (int) $cart->id);
+            }
         } catch (Exception $e) {
-            RenovaxLogger::error('createInvoice unexpected: ' . $e->getMessage());
-            $this->errorAndBack('Could not start the payment. Please try again or contact support.');
+            RenovaxLogger::error('createInvoice failed: ' . $e->getMessage());
+            $this->errorAndBack();
             return;
         }
-
-        if (empty($response['pay_url']) || empty($response['id'])) {
-            RenovaxLogger::error('createInvoice incomplete response: ' . json_encode($response));
-            $this->errorAndBack('RENOVAX Payments returned an incomplete response. Please try again.');
-            return;
-        }
-
-        // Persist invoice_id ↔ cart so the webhook can recover the mapping
-        // even if metadata is stripped/altered upstream.
-        Configuration::updateValue('RENOVAX_CART_' . (int) $cart->id, (string) $response['id']);
 
         RenovaxLogger::info(sprintf(
             'invoice created: cart=%d invoice=%s amount=%s %s',
             (int) $cart->id, $response['id'], $totalStr, $currency->iso_code
         ));
 
-        Tools::redirect($response['pay_url']);
+        Tools::redirect($state === 'payable' ? $response['pay_url'] : $successUrl);
     }
 
-    private function errorAndBack($message)
+    /** payable: send the customer to pay. waiting: already paid or under review. dead: a new invoice is needed. */
+    public static function invoiceState(array $invoice)
     {
-        $this->context->cookie->__set('renovax_error', (string) $message);
-        $this->context->cookie->write();
-        Tools::redirect('index.php?controller=order&step=3');
+        $status = isset($invoice['status']) ? (string) $invoice['status'] : 'pending';
+        if ($status === 'pending') {
+            return !empty($invoice['expires_at']) && strtotime($invoice['expires_at']) <= time() ? 'dead' : 'payable';
+        }
+        if ($status === 'partially_paid') {
+            return 'payable';
+        }
+
+        return in_array($status, array('authorized', 'under_review', 'receipt_review', 'held', 'confirmed'), true) ? 'waiting' : 'dead';
+    }
+
+    private function errorAndBack()
+    {
+        $this->errors[] = $this->trans('Could not start the payment. Please try again or contact support.', array(), 'Modules.Renovaxpayments.Shop');
+        $this->redirectWithNotifications($this->context->link->getPageLink('order', true, null, array('step' => 3)));
     }
 }

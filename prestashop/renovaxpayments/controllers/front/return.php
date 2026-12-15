@@ -3,11 +3,9 @@
  * RENOVAX Payments — return controller.
  *
  * Landing page after the customer completes (or attempts) the payment on
- * the RENOVAX Payments hosted checkout. The order may not exist yet at this point —
- * it is created by webhook.php when the payment is confirmed on-chain or
- * by the upstream PSP. We render a friendly "awaiting confirmation" page;
- * if the webhook already arrived and the order is materialised, we
- * redirect to PrestaShop's standard order confirmation.
+ * the RENOVAX Payments hosted checkout. The order is created by webhook.php
+ * when the payment is confirmed: until then the page waits and checks again
+ * by itself; once it exists, it goes to the standard order confirmation.
  */
 
 if (!defined('_PS_VERSION_')) {
@@ -20,8 +18,6 @@ class RenovaxPaymentsReturnModuleFrontController extends ModuleFrontController
 
     public function initContent()
     {
-        parent::initContent();
-
         $idCart = (int) Tools::getValue('id_cart');
         $key    = (string) Tools::getValue('key');
 
@@ -30,19 +26,24 @@ class RenovaxPaymentsReturnModuleFrontController extends ModuleFrontController
         if ($idOrder > 0) {
             $order = new Order($idOrder);
             if (Validate::isLoadedObject($order) && $key !== '' && hash_equals((string) $order->secure_key, $key)) {
-                Tools::redirect('index.php?controller=order-confirmation'
-                    . '&id_cart=' . (int) $idCart
-                    . '&id_module=' . (int) $this->module->id
-                    . '&id_order=' . (int) $idOrder
-                    . '&key=' . urlencode($key));
-                return;
+                Tools::redirect($this->context->link->getPageLink('order-confirmation', true, null, array(
+                    'id_cart'   => $idCart,
+                    'id_module' => (int) $this->module->id,
+                    'id_order'  => $idOrder,
+                    'key'       => $key,
+                )));
             }
         }
 
-        $this->context->smarty->assign(array(
-            'shop_name' => $this->context->shop->name,
-            'id_cart'   => $idCart,
-        ));
+        parent::initContent();
+
+        // Each wait is one second longer; it stops after about ten minutes.
+        $try = max(0, (int) Tools::getValue('try'));
+        if ($try < 30) {
+            header('Refresh: ' . (5 + $try) . '; url=' . $this->context->link->getModuleLink(
+                'renovaxpayments', 'return', array('id_cart' => $idCart, 'key' => $key, 'try' => $try + 1), true
+            ));
+        }
 
         $this->setTemplate('module:renovaxpayments/views/templates/front/return.tpl');
     }

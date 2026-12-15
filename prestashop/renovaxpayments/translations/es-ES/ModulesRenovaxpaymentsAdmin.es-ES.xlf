@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file original="renovaxpayments" source-language="en-US" target-language="es-ES" datatype="plaintext">
+    <body>
+      <trans-unit id="a5f82b92fd94524f764607aff4b07158">
+        <source>API Base URL</source>
+        <target>URL base de la API</target>
+      </trans-unit>
+      <trans-unit id="347cad36aeffdb86534369c4f37e80e6">
+        <source>API Base URL is not a valid URL.</source>
+        <target>La URL base de la API no es válida.</target>
+      </trans-unit>
+      <trans-unit id="f341a60aced6ddcab2728bc352af3fb9">
+        <source>Bearer Token</source>
+        <target>Bearer Token</target>
+      </trans-unit>
+      <trans-unit id="cd92e21218612817d52a8d71c32faf38">
+        <source>Debug log</source>
+        <target>Debug log</target>
+      </trans-unit>
+      <trans-unit id="b9f5c797ebbf55adccdd8539a65a0241">
+        <source>Disabled</source>
+        <target>Desactivado</target>
+      </trans-unit>
+      <trans-unit id="00d23a76e43b46dae9ec7aa9dcbebb32">
+        <source>Enabled</source>
+        <target>Activado</target>
+      </trans-unit>
+      <trans-unit id="57f0c3b190fdffe009ef14f2d702b71f">
+        <source>How long the invoice stays valid before expiring (1–1440). Recommended: 15.</source>
+        <target>Tiempo que el invoice se mantiene válido antes de expirar (1–1440). Recomendado: 15.</target>
+      </trans-unit>
+      <trans-unit id="02019a057719c78a19430f68953805bd">
+        <source>Invoice TTL (minutes)</source>
+        <target>TTL del invoice (minutos)</target>
+      </trans-unit>
+      <trans-unit id="ca999a1162886b9ddd6977958fdf9f21">
+        <source>Invoice TTL must be between 1 and 1440 minutes.</source>
+        <target>El TTL del invoice debe estar entre 1 y 1440 minutos.</target>
+      </trans-unit>
+      <trans-unit id="04ea0df746c57cf789c40552122d48bb">
+        <source>Leave blank to keep the saved one.</source>
+        <target>Déjalo vacío para conservar el guardado.</target>
+      </trans-unit>
+      <trans-unit id="0cf5e6616c4abc64b2d2af0b6bab4408">
+        <source>Leave the default value in production.</source>
+        <target>Deja el valor por defecto en producción.</target>
+      </trans-unit>
+      <trans-unit id="b30f54f28545100f1a1f3bc3340fcd57">
+        <source>Log API requests and webhook events with the [renovax] prefix.</source>
+        <target>Registra las llamadas API y los webhooks con el prefijo [renovax].</target>
+      </trans-unit>
+      <trans-unit id="ab7b68a600a24258bcb22174e8495ab3">
+        <source>Merchant HMAC secret (visible on the merchant edit page in RENOVAX Payments). Validates the X-Renovax-Signature header on incoming webhooks.</source>
+        <target>HMAC del merchant (visible en la página de edición del merchant en RENOVAX Payments). Valida la cabecera X-Renovax-Signature en los webhooks entrantes.</target>
+      </trans-unit>
+      <trans-unit id="073edb1fa0729c284a4f30efd5560c8c">
+        <source>Merchant token in RENOVAX Payments. Generate it at: Merchants → Edit → API Tokens → Create. Shown only once — copy and paste here without spaces.</source>
+        <target>Token del merchant en RENOVAX Payments. Genéralo en: Merchants → Edit → API Tokens → Create. Se muestra una sola vez — cópialo y pégalo aquí sin espacios.</target>
+      </trans-unit>
+      <trans-unit id="292eaf43356d9bcf838002045ffb6f2c">
+        <source>Multi-platform payment gateway: Crypto (USDT, USDC, EURC, DAI on multiple chains), Stripe (cards), PayPal and more — single hosted checkout.</source>
+        <target>Pasarela de pago multiplataforma: Cripto (USDT, USDC, EURC, DAI en varias cadenas), Stripe (tarjetas), PayPal y más — una sola caja segura.</target>
+      </trans-unit>
+      <trans-unit id="8b6538b56aa1be70dd53957023459db9">
+        <source>RENOVAX Payments — Settings</source>
+        <target>RENOVAX Payments — Configuración</target>
+      </trans-unit>
+      <trans-unit id="7eb97d71a608bf66889786a8348f4131">
+        <source>RENOVAX Payments: REVIEW BEFORE SHIPPING. The customer paid %amount% %currency% but the order is %total% %order_currency% (invoice %invoice%).</source>
+        <target>RENOVAX Payments: REVISA ANTES DE ENVIAR. Se pagó %amount% %currency%, pero el pedido es de %total% %order_currency% (cobro %invoice%).</target>
+      </trans-unit>
+      <trans-unit id="2ffa6a158972cfe2502b8d309e29d7ee">
+        <source>RENOVAX Payments: SECOND payment of %amount% %currency% for an order already paid. Refund it from RENOVAX Payments (invoice %invoice%).</source>
+        <target>RENOVAX Payments: SEGUNDO pago de %amount% %currency% de un pedido ya pagado. Devuélvelo desde RENOVAX Payments (cobro %invoice%).</target>
+      </trans-unit>
+      <trans-unit id="693b2e9da63c18589f9274a2a345e6fa">
+        <source>RENOVAX Payments: paid %amount% %currency%, received %received% %received_currency% (invoice %invoice%, transaction %tx%).</source>
+        <target>RENOVAX Payments: pagado %amount% %currency%, recibido %received% %received_currency% (cobro %invoice%, transacción %tx%).</target>
+      </trans-unit>
+      <trans-unit id="541a79decf9f3a23e9d9714a1bfcd3f2">
+        <source>RENOVAX Payments: refund of %amount% %currency% requested (invoice %invoice%).</source>
+        <target>RENOVAX Payments: pedida la devolución de %amount% %currency% (cobro %invoice%).</target>
+      </trans-unit>
+      <trans-unit id="b9a44633f5a407dc9540572ed34b3e6b">
+        <source>RENOVAX Payments: the refund of %amount% %currency% was NOT confirmed. Check it in RENOVAX Payments and do it there if needed (invoice %invoice%): %reason%</source>
+        <target>RENOVAX Payments: la devolución de %amount% %currency% NO está confirmada. Compruébala en RENOVAX Payments y hazla allí si hace falta (cobro %invoice%): %reason%</target>
+      </trans-unit>
+      <trans-unit id="86de61196e50856de447b3c30268194a">
+        <source>Register this URL as the merchant's webhook_url in RENOVAX Payments:</source>
+        <target>Registra esta URL como el webhook_url del merchant en RENOVAX Payments:</target>
+      </trans-unit>
+      <trans-unit id="c9cc8cce247e49bae79f15173ce97354">
+        <source>Save</source>
+        <target>Guardar</target>
+      </trans-unit>
+      <trans-unit id="f38f5974cdc23279ffe6d203641a8bdf">
+        <source>Settings updated.</source>
+        <target>Configuración guardada.</target>
+      </trans-unit>
+      <trans-unit id="812e0d9add63d2a94377942495786832">
+        <source>Uninstall RENOVAX Payments? Its settings will be removed; the payment events are kept.</source>
+        <target>¿Desinstalar RENOVAX Payments? Se borrará su configuración; los eventos de pago se conservan.</target>
+      </trans-unit>
+      <trans-unit id="3abf098c55c8c952e889ae62e9dc7b99">
+        <source>Webhook Secret</source>
+        <target>Webhook Secret</target>
+      </trans-unit>
+      <trans-unit id="0b8764d3dc1a8f0ba45f7ab682e65766">
+        <source>Webhook URL</source>
+        <target>URL de webhook</target>
+      </trans-unit>
+      <trans-unit id="a1fa5572f81bf13defb5e5e9957af37d">
+        <source>the amount received for this order is not known</source>
+        <target>no se sabe qué importe se recibió por este pedido</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

@@ -79,8 +79,8 @@ class RenovaxApiClient
         }
 
         $url    = $this->apiBase . $path;
-        $shop   = function_exists('Tools::getShopDomainSsl') ? Tools::getShopDomainSsl(true, true) : '';
-        $userAg = 'RenovaxPS/' . (defined('RENOVAX_PS_VERSION') ? constant('RENOVAX_PS_VERSION') : '1.0.0') . '; ' . $shop;
+        $shop   = Tools::getShopDomainSsl(true, true);
+        $userAg = 'RenovaxPS/1.2.0; ' . $shop;
 
         $ch = curl_init($url);
         if ($ch === false) {

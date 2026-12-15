@@ -9,7 +9,7 @@
  *   X-Renovax-Event-Id:  <uuid>            (idempotency key)
  *   X-Renovax-Event-Type: invoice.paid|invoice.overpaid|invoice.partial|invoice.expired
  *
- * Respond after committing the order update and event receipt.
+ * Answers 200 only once the order and the event are saved; otherwise 503, and RENOVAX Payments retries.
  */
 
 if (!defined('_PS_VERSION_')) {
@@ -23,13 +23,9 @@ class RenovaxPaymentsWebhookModuleFrontController extends ModuleFrontController
     public $guestAllowed  = true;
     public $ajax          = true;
 
-    public function init()
+    /** Payments made just before closing the shop must be recorded too. */
+    protected function displayMaintenancePage()
     {
-        // Skip maintenance / SSL redirect / customer init — this is a server-to-server endpoint.
-        if (Tools::getValue('controller') === null) {
-            $_GET['controller'] = 'webhook';
-        }
-        parent::init();
     }
 
     public function postProcess()
@@ -38,7 +34,7 @@ class RenovaxPaymentsWebhookModuleFrontController extends ModuleFrontController
         @set_time_limit(120);
 
         // -------------------------------------------------------------------
-        // Phase 1 — Security + input validation (no DB writes yet).
+        // Security + input validation (no DB writes yet).
         // -------------------------------------------------------------------
         $secret = trim((string) Configuration::get('RENOVAX_WEBHOOK_SECRET'));
         if ($secret === '') {
@@ -73,235 +69,214 @@ class RenovaxPaymentsWebhookModuleFrontController extends ModuleFrontController
         }
 
         // -------------------------------------------------------------------
-        $db = Db::getInstance();
+        // No SQL transaction around it: PrestaShop writes through a second connection and its stock
+        // locks end before a commit here. The event is recorded last, so a failure is simply retried.
+        // -------------------------------------------------------------------
+        $db     = Db::getInstance();
+        $idCart = isset($event['metadata']['ps_cart_id']) ? (int) $event['metadata']['ps_cart_id'] : 0;
+        $lock   = '"renovax_' . substr(hash('sha256', _DB_NAME_ . _DB_PREFIX_), 0, 16) . '_' . $idCart . '"';
+        $code   = 200;
         try {
-            if (!$db->execute('START TRANSACTION')) {
-                throw new RuntimeException('Failed to start webhook transaction');
+            if ((int) $db->getValue('SELECT GET_LOCK(' . $lock . ', 30)', false) !== 1) {
+                throw new RuntimeException('another event of this cart is still being processed');
             }
-            $this->processEvent($event, $eventId, $eventType, $invoiceId, $body);
-            if (!$db->execute('COMMIT')) {
-                throw new RuntimeException('Failed to commit webhook transaction');
+            if ($db->getValue('SELECT 1 FROM `' . _DB_PREFIX_ . 'renovax_events` WHERE `event_id` = "' . pSQL($eventId) . '"', false)) {
+                RenovaxLogger::info('duplicate event ignored: ' . $eventId);
+            } else {
+                $this->processEvent($event, $eventId, $eventType, $invoiceId, $idCart, $body);
             }
         } catch (Throwable $e) {
-            $db->execute('ROLLBACK');
             RenovaxLogger::error('Webhook processing failed: ' . $e->getMessage());
-            $this->rnxExit(503, array('ok' => false));
+            $code = 503;
         }
-        $this->rnxExit(200, array('ok' => true));
+        $db->getValue('SELECT RELEASE_LOCK(' . $lock . ')', false);
+        $this->rnxExit($code, array('ok' => $code === 200));
     }
 
-    private function processEvent(array $event, $eventId, $eventType, $invoiceId, $rawBody)
+    private function processEvent(array $event, $eventId, $eventType, $invoiceId, $idCart, $rawBody)
     {
-        // Idempotency: insert event_id; duplicate → no-op.
-        $payloadHash = hash('sha256', $rawBody);
-        $idCart      = (int) (isset($event['metadata']['ps_cart_id']) ? $event['metadata']['ps_cart_id'] : 0);
+        RenovaxLogger::info(sprintf('webhook %s invoice=%s cart=%d', $eventType, $invoiceId, $idCart));
 
-        $inserted = Db::getInstance()->insert('renovax_events', array(
+        $idOrder = 0;
+        $fxRate  = null;
+        if ($eventType === 'invoice.paid' || $eventType === 'invoice.overpaid') {
+            $status = isset($event['status']) ? (string) $event['status'] : '';
+            if ($status === 'confirmed') {
+                $order   = $this->handlePaid($event, $invoiceId, $idCart);
+                $idOrder = (int) $order->id;
+                $fxRate  = self::fxRate($event, (string) Currency::getIsoCodeById((int) $order->id_currency));
+            } else {
+                RenovaxLogger::warning('paid event with non-confirmed status: ' . $status);
+            }
+        } elseif ($eventType === 'invoice.partial' || $eventType === 'invoice.partial_settled') {
+            // There is no order to update: they are only created by a complete payment.
+            RenovaxLogger::warning('partial payment without order: invoice=' . $invoiceId . ' cart=' . $idCart);
+        }
+
+        $row = array(
             'event_id'     => pSQL($eventId),
             'event_type'   => pSQL($eventType),
             'invoice_id'   => pSQL($invoiceId),
-            'id_cart'      => $idCart > 0 ? $idCart : null,
-            'payload_hash' => pSQL($payloadHash),
+            'payload_hash' => hash('sha256', $rawBody),
             'received_at'  => date('Y-m-d H:i:s'),
-        ), false, true, Db::INSERT_IGNORE);
-
-        if (!$inserted) {
+        );
+        foreach (array('id_order' => $idOrder, 'id_cart' => $idCart, 'fx_rate' => $fxRate) as $column => $value) {
+            if ($value > 0) {
+                $row[$column] = $value;
+            }
+        }
+        if (!Db::getInstance()->insert('renovax_events', $row)) {
             throw new RuntimeException('Failed to record webhook');
         }
-        if ((int) Db::getInstance()->Affected_Rows() === 0) {
-            RenovaxLogger::info('duplicate event ignored: ' . $eventId);
-            return;
-        }
-
-        RenovaxLogger::info(sprintf(
-            'webhook %s invoice=%s cart=%d',
-            $eventType, $invoiceId, $idCart
-        ));
-
-        $creditable = array('invoice.paid', 'invoice.overpaid', 'invoice.partial');
-        $status     = isset($event['status']) ? (string) $event['status'] : '';
-
-        $idOrder = $this->resolveOrder($idCart, $invoiceId);
-
-        switch ($eventType) {
-            case 'invoice.paid':
-            case 'invoice.overpaid':
-                if ($status !== 'confirmed') {
-                    RenovaxLogger::warning('paid event with non-confirmed status: ' . $status);
-                    return;
-                }
-                $this->handlePaid($event, $invoiceId, $idCart, $idOrder, $eventType === 'invoice.overpaid');
-                break;
-
-            case 'invoice.partial':
-            case 'invoice.partial_settled':
-                if ($idOrder > 0 && !(new Order($idOrder))->hasBeenPaid()) {
-                    $this->changeState($idOrder, $this->partialOrderStateId(), $event);
-                }
-                break;
-
-            case 'invoice.expired':
-                if ($idOrder > 0) {
-                    $order = new Order($idOrder);
-                    if (Validate::isLoadedObject($order) && !(bool) $order->hasBeenPaid()) {
-                        $this->changeState($idOrder, (int) Configuration::get('PS_OS_CANCELED'), $event);
-                    }
-                }
-                break;
-
-            default:
-                RenovaxLogger::info('event ignored: ' . $eventType);
-                return;
-        }
-
-        // Audit row update
-        Db::getInstance()->update('renovax_events', array(
-            'id_order' => $idOrder > 0 ? (int) $idOrder : null,
-            'id_cart'  => $idCart  > 0 ? (int) $idCart  : null,
-        ), '`event_id` = "' . pSQL($eventId) . '"');
-
-        if (in_array($eventType, $creditable, true)) {
-            Configuration::deleteByName('RENOVAX_CART_' . (int) $idCart);
-        }
     }
 
-    private function resolveOrder($idCart, $invoiceId)
+    /** Units of the order currency per unit received; null if unknown, and then refunds are not automatic. */
+    public static function fxRate(array $event, $orderCurrency)
     {
-        if ($idCart > 0) {
-            $idOrder = (int) Order::getIdByCartId($idCart);
-            if ($idOrder > 0) {
-                return $idOrder;
-            }
+        $invoiced = isset($event['invoice_currency']) ? (string) $event['invoice_currency'] : '';
+        if ($invoiced === '' || $invoiced !== $orderCurrency || empty($event['currency'])) {
+            return null;
         }
-        if ($invoiceId !== '') {
-            $row = Db::getInstance()->getRow(
-                'SELECT `id_order` FROM `' . _DB_PREFIX_ . 'order_payment` op '
-                . 'JOIN `' . _DB_PREFIX_ . 'order_invoice_payment` oip ON oip.`id_order_payment` = op.`id_order_payment` '
-                . 'WHERE op.`transaction_id` = "' . pSQL($invoiceId) . '" LIMIT 1'
-            );
-            if ($row && !empty($row['id_order'])) {
-                return (int) $row['id_order'];
-            }
+        if ($event['currency'] === $invoiced) {
+            return 1.0;
         }
-        return 0;
+
+        return !empty($event['fx_rate_used']) && (float) $event['fx_rate_used'] > 0 ? (float) $event['fx_rate_used'] : null;
     }
 
-    private function handlePaid(array $event, $invoiceId, $idCart, $idOrder, $overpaid)
+    /** @return Order the order this payment belongs to */
+    private function handlePaid(array $event, $invoiceId, $idCart)
     {
-        $gross    = (float) (isset($event['amount_received_fiat']) ? $event['amount_received_fiat'] : (isset($event['amount_received']) ? $event['amount_received'] : 0));
-        $net      = (float) (isset($event['amount_net_fiat'])      ? $event['amount_net_fiat']      : (isset($event['amount_net'])      ? $event['amount_net']      : 0));
-        $fee      = (float) (isset($event['fee'])                  ? $event['fee']                  : 0);
-        $txHash   = isset($event['tx_hash']) ? (string) $event['tx_hash'] : '';
-        $currency = isset($event['invoice_currency']) ? (string) $event['invoice_currency'] : '';
+        $cart = new Cart((int) $idCart);
+        if ($invoiceId === '' || !Validate::isLoadedObject($cart)) {
+            throw new RuntimeException('paid invoice ' . $invoiceId . ' without a known cart: id=' . (int) $idCart);
+        }
+        // Another shop of the same merchant has carts with these same numbers.
+        if (!isset($event['metadata']['ps_secure_key']) || !hash_equals((string) $cart->secure_key, (string) $event['metadata']['ps_secure_key'])) {
+            throw new RuntimeException('paid invoice ' . $invoiceId . ' is from another shop: cart ' . (int) $idCart);
+        }
 
-        $note = sprintf(
-            ($overpaid ? 'RENOVAX Payments OVERPAID: gross=%.2f %s net=%.2f fee=%.2f tx=%s' : 'RENOVAX Payments paid: gross=%.2f %s net=%.2f fee=%.2f tx=%s'),
-            $gross, $currency, $net, $fee, $txHash
+        $paid     = (float) (isset($event['invoice_amount']) ? $event['invoice_amount'] : 0);
+        $paidIso  = (string) (isset($event['invoice_currency']) ? $event['invoice_currency'] : '');
+        $data     = array(
+            '%amount%'            => number_format($paid, 2, '.', ''),
+            '%currency%'          => $paidIso,
+            '%received%'          => isset($event['amount_received']) ? (string) (float) $event['amount_received'] : '?',
+            '%received_currency%' => isset($event['currency']) ? (string) $event['currency'] : '',
+            '%invoice%'           => $invoiceId,
+            '%tx%'                => isset($event['tx_hash']) ? (string) $event['tx_hash'] : '-',
         );
+        $idOrder = (int) Order::getIdByCartId((int) $cart->id);
 
         if ($idOrder > 0) {
+            $order  = new Order($idOrder);
+            $orders = Order::getByReference($order->reference)->getResults();
+            $total  = 0.0;
+            foreach ($orders as $one) {
+                $total += (float) $one->total_paid;
+            }
+            $stored = $this->module->getInvoiceIdFromOrder($order);
+            if ($order->hasBeenPaid()) {
+                if ($stored !== $invoiceId) {
+                    RenovaxLogger::error('second payment for a paid order: invoice=' . $invoiceId, $idOrder);
+                    $this->module->addNote($order, $this->trans(
+                        'RENOVAX Payments: SECOND payment of %amount% %currency% for an order already paid. Refund it from RENOVAX Payments (invoice %invoice%).',
+                        $data,
+                        'Modules.Renovaxpayments.Admin'
+                    ));
+                }
+
+                return $order;
+            }
+            if ($stored === $invoiceId && (int) $order->current_state === (int) Configuration::get('PS_OS_ERROR')) {
+                return $order; // already recorded with a wrong amount: a person has to decide
+            }
+            if (!self::matches($paid, $paidIso, $total, (int) $order->id_currency)) {
+                RenovaxLogger::error('amount mismatch: invoice=' . $invoiceId, $idOrder);
+                $this->module->addNote($order, $this->mismatchNote($data, $total, (int) $order->id_currency));
+
+                return $order;
+            }
+            foreach ($orders as $one) {
+                $history           = new OrderHistory();
+                $history->id_order = (int) $one->id;
+                $history->changeIdOrderState((int) Configuration::get('PS_OS_PAYMENT'), (int) $one->id);
+                $history->addWithemail();
+            }
+            Db::getInstance()->update('order_payment', array('transaction_id' => pSQL($invoiceId)),
+                '`order_reference` = "' . pSQL($order->reference) . '" AND IFNULL(`transaction_id`, "") = ""');
             $order = new Order($idOrder);
-            if (!Validate::isLoadedObject($order)) {
-                throw new RuntimeException('order load failed: id=' . $idOrder);
-            }
-            if ((bool) $order->hasBeenPaid()) {
-                $this->addPrivateMessage($idOrder, '[renovax] webhook received but order already paid.');
-                return;
-            }
-            // Mismatch guard
-            $stored = $this->getStoredTransactionId($idOrder);
-            if ($stored !== '' && $invoiceId !== '' && !hash_equals($stored, $invoiceId)) {
-                RenovaxLogger::error('invoice mismatch order=' . $idOrder . ' stored=' . $stored . ' incoming=' . $invoiceId);
-                return;
-            }
-            $this->changeState($idOrder, (int) Configuration::get('PS_OS_PAYMENT'), $event);
-            $this->addPrivateMessage($idOrder, $note);
-            return;
+            $this->module->addNote($order, $this->paidNote($data));
+
+            return $order;
         }
 
-        // No order yet → create it via validateOrder.
-        if ($idCart <= 0) {
-            throw new RuntimeException('cannot create order: missing ps_cart_id metadata');
+        $this->context->cart     = $cart;
+        $this->context->customer = new Customer((int) $cart->id_customer);
+        $this->context->currency = new Currency((int) $cart->id_currency);
+
+        // validateOrder() ends the request with a redirect when a voucher is no longer valid,
+        // and the payment would never get its order.
+        foreach ($cart->getCartRules() as $rule) {
+            if ($rule['obj']->checkValidity($this->context, true)) {
+                $cart->removeCartRule((int) $rule['obj']->id);
+            }
         }
 
-        $cart = new Cart((int) $idCart);
-        if (!Validate::isLoadedObject($cart)) {
-            throw new RuntimeException('cart load failed: id=' . $idCart);
-        }
+        $total = (float) $cart->getOrderTotal(true, Cart::BOTH);
+        $right = self::matches($paid, $paidIso, $total, (int) $cart->id_currency);
+        $note  = $right ? $this->paidNote($data) : $this->mismatchNote($data, $total, (int) $cart->id_currency);
+        $same  = $paidIso === (string) $this->context->currency->iso_code;
 
-        $module    = Module::getInstanceByName('renovaxpayments');
-        $extra     = array('transaction_id' => (string) $invoiceId);
-        $secureKey = (string) $cart->secure_key;
-        $amount    = (float) $cart->getOrderTotal(true, Cart::BOTH);
-
-        $module->validateOrder(
+        // With what was really paid: if the cart changed meanwhile, PrestaShop leaves the order in payment error.
+        $this->module->validateOrder(
             (int) $cart->id,
-            (int) Configuration::get('PS_OS_PAYMENT'),
-            $amount,
+            (int) Configuration::get($same ? 'PS_OS_PAYMENT' : 'PS_OS_ERROR'),
+            $paid,
             'RENOVAX Payments',
-            $note,
-            $extra,
+            null,
+            array('transaction_id' => $invoiceId),
             null,
             false,
-            $secureKey
+            (string) $cart->secure_key
         );
 
-        $idOrderNew = (int) Order::getIdByCartId((int) $cart->id);
-        if ($idOrderNew <= 0) throw new RuntimeException('Order creation did not complete');
-        $this->setOrderPaymentTransactionId($idOrderNew, $invoiceId);
-        RenovaxLogger::info('order created: id=' . $idOrderNew . ' invoice=' . $invoiceId);
-    }
-
-    private function partialOrderStateId()
-    {
-        $id = (int) Configuration::get('RENOVAX_OS_PARTIAL');
-        if ($id > 0) {
-            return $id;
+        $order = new Order((int) Order::getIdByCartId((int) $cart->id));
+        if (!Validate::isLoadedObject($order)) {
+            throw new RuntimeException('Order creation did not complete');
         }
-        return (int) Configuration::get('PS_OS_OUTOFSTOCK_UNPAID');
-    }
-
-    private function changeState($idOrder, $idOrderState, array $event)
-    {
-        if ($idOrderState <= 0) {
-            return;
+        $this->module->addNote($order, $note);
+        if (!$right) {
+            RenovaxLogger::error('amount mismatch: invoice=' . $invoiceId, (int) $order->id);
         }
-        $history = new OrderHistory();
-        $history->id_order = (int) $idOrder;
-        $history->changeIdOrderState((int) $idOrderState, (int) $idOrder);
-        $history->addWithemail();
+
+        return $order;
     }
 
-    private function getStoredTransactionId($idOrder)
+    private static function matches($paid, $paidIso, $total, $idCurrency)
     {
-        $row = Db::getInstance()->getRow(
-            'SELECT `transaction_id` FROM `' . _DB_PREFIX_ . 'order_payment` op '
-            . 'JOIN `' . _DB_PREFIX_ . 'order_invoice_payment` oip ON oip.`id_order_payment` = op.`id_order_payment` '
-            . 'WHERE oip.`id_order` = ' . (int) $idOrder . ' AND op.`transaction_id` <> "" LIMIT 1'
-        );
-        return $row && !empty($row['transaction_id']) ? (string) $row['transaction_id'] : '';
+        return $paidIso === (string) Currency::getIsoCodeById($idCurrency) && abs($paid - $total) < 0.005;
     }
 
-    private function setOrderPaymentTransactionId($idOrder, $invoiceId)
+    private function paidNote(array $data)
     {
-        if ($invoiceId === '') {
-            return;
-        }
-        Db::getInstance()->execute(
-            'UPDATE `' . _DB_PREFIX_ . 'order_payment` op '
-            . 'JOIN `' . _DB_PREFIX_ . 'order_invoice_payment` oip ON oip.`id_order_payment` = op.`id_order_payment` '
-            . 'SET op.`transaction_id` = "' . pSQL($invoiceId) . '" '
-            . 'WHERE oip.`id_order` = ' . (int) $idOrder
+        return $this->trans(
+            'RENOVAX Payments: paid %amount% %currency%, received %received% %received_currency% (invoice %invoice%, transaction %tx%).',
+            $data,
+            'Modules.Renovaxpayments.Admin'
         );
     }
 
-    private function addPrivateMessage($idOrder, $text)
+    private function mismatchNote(array $data, $total, $idCurrency)
     {
-        $msg           = new Message();
-        $msg->message  = '[renovax] ' . Tools::substr((string) $text, 0, 1500);
-        $msg->id_order = (int) $idOrder;
-        $msg->private  = 1;
-        $msg->add();
+        $data['%total%']          = number_format($total, 2, '.', '');
+        $data['%order_currency%'] = (string) Currency::getIsoCodeById($idCurrency);
+
+        return $this->trans(
+            'RENOVAX Payments: REVIEW BEFORE SHIPPING. The customer paid %amount% %currency% but the order is %total% %order_currency% (invoice %invoice%).',
+            $data,
+            'Modules.Renovaxpayments.Admin'
+        );
     }
 
     /* ---------------------------------------------------------------------
