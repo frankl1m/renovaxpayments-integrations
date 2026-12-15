@@ -123,6 +123,10 @@ class WC_Gateway_Renovax extends WC_Payment_Gateway
             'client_remote_id'   => (string) $order->get_id(),
             'success_url'        => $this->get_return_url($order),
             'cancel_url'         => $order->get_cancel_order_url_raw(),
+            // Not the thank-you page: opening it before paying would fire purchase tracking.
+            'order_url'          => $order->get_customer_id()
+                ? $order->get_view_order_url()
+                : $order->get_checkout_payment_url(),
             'expires_in_minutes' => max(1, min(1440, $this->invoice_ttl_minutes)),
             'metadata'           => [
                 'wc_order_id'  => (string) $order->get_id(),

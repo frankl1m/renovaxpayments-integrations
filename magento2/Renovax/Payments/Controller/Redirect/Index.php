@@ -53,6 +53,9 @@ class Index implements HttpGetActionInterface
                 'client_remote_id'   => (string) $order->getIncrementId(),
                 'success_url'        => $store->getBaseUrl() . 'checkout/onepage/success',
                 'cancel_url'         => $store->getBaseUrl() . 'checkout/onepage/failure',
+                // Guests have no order page: Magento's lookup form asks for order number and email.
+                'order_url'          => $store->getBaseUrl() . ($order->getCustomerIsGuest()
+                    ? 'sales/guest/form' : 'sales/order/view/order_id/' . $order->getId()),
                 'expires_in_minutes' => max(1, min(1440, $ttl)),
                 'metadata' => [
                     'magento_order_id'        => (string) $order->getId(),

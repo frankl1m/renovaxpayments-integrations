@@ -44,6 +44,7 @@ module.exports = async function transactionInitialize({ event, config, saleorApi
       client_remote_id:   transaction.id || `${sourceType}:${sourceId}`,
       success_url:        successUrl,
       cancel_url:         cancelUrl,
+      order_url:          evt.data?.orderUrl,
       expires_in_minutes: Math.max(1, Math.min(1440, parseInt(ttlMinutes, 10) || 30)),
       locale,
       metadata: {

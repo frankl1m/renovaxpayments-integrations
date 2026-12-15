@@ -95,6 +95,7 @@ app.post('/webhooks/shopify/orders-create', async (req, res) => {
       client_remote_id:   String(order.id),
       success_url:        order.order_status_url || `https://${SHOPIFY_SHOP}/account/orders/${order.token}`,
       cancel_url:         order.order_status_url || `https://${SHOPIFY_SHOP}/account/orders/${order.token}`,
+      order_url:          order.order_status_url || `https://${SHOPIFY_SHOP}/account/orders/${order.token}`,
       expires_in_minutes: Math.max(1, Math.min(1440, parseInt(INVOICE_TTL_MINUTES, 10) || 15)),
       metadata: {
         shopify_order_id:   String(order.id),

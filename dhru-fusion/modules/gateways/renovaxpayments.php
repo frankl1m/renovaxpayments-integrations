@@ -154,6 +154,7 @@ function renovaxpayments_link($params)
         'client_remote_id'   => (string) $invoiceId,
         'success_url'        => $viewInvoiceUrl,
         'cancel_url'         => $viewInvoiceUrl,
+        'order_url'          => $viewInvoiceUrl,
         'fiat_enabled'       => $fiatEnabled,
     );
 

@@ -222,6 +222,7 @@ function renovaxpayments_link($params)
         'client_remote_id'   => (string) $invoiceId,
         'success_url'        => $returnUrl,
         'cancel_url'         => $returnUrl,
+        'order_url'          => $returnUrl,
         'expires_in_minutes' => $ttl,
         'metadata'           => [
             'whmcs_invoiceid' => (string) $invoiceId,

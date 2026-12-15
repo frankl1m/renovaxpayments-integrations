@@ -38,6 +38,20 @@ Each folder includes its own README with installation instructions.
 
 All ten receive signed confirmations. Only DHRU automatically closes an invoice at the settled partial amount. Refund availability depends on the payment provider. Saleor can void an authorization. Other void requests go through RENOVAX.
 
+### Order details button
+
+The checkout can show an **Order details** button so customers can review what they are paying for. These integrations send `order_url` automatically:
+
+| Platform | Page opened |
+|---|---|
+| WooCommerce | Order in the customer's account, or the order payment page for guests |
+| Magento 2 | Order in the customer's account, or the order lookup form for guests |
+| Shopify | Order status page |
+| WHMCS / DHRU Fusion | Invoice |
+| Saleor | The `orderUrl` your storefront passes in the `transactionInitialize` `data` |
+
+Wix, WebX and BILLmanager do not provide an order page, so no button is shown.
+
 ## Support
 
 - 🌐 [payments.renovax.net](https://payments.renovax.net)
@@ -84,6 +98,20 @@ Cada carpeta incluye su propio README con instrucciones de instalación.
 | BILLmanager | En proceso de pago | RENOVAX |
 
 Las diez integraciones reciben confirmaciones firmadas. Solo DHRU cierra automáticamente la factura por el importe parcial liquidado. Los reembolsos dependen del proveedor de pago. Saleor permite anular autorizaciones. Las demás anulaciones se gestionan desde RENOVAX.
+
+### Botón «Detalles de la orden»
+
+El checkout puede mostrar un botón **Detalles de la orden** para que el cliente revise lo que está pagando. Estas integraciones envían `order_url` automáticamente:
+
+| Plataforma | Página que se abre |
+|---|---|
+| WooCommerce | Pedido en la cuenta del cliente, o página de pago del pedido para invitados |
+| Magento 2 | Pedido en la cuenta del cliente, o formulario de consulta para invitados |
+| Shopify | Página de estado del pedido |
+| WHMCS / DHRU Fusion | Factura |
+| Saleor | La `orderUrl` que tu tienda pase en el `data` de `transactionInitialize` |
+
+Wix, WebX y BILLmanager no ofrecen una página del pedido, así que no se muestra el botón.
 
 ## Soporte
 
