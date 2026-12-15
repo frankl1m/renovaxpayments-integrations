@@ -15,6 +15,7 @@ is marked as paid automatically.
 | `includes/class-renovax-api-client.php` | Merchant API HTTP client |
 | `includes/class-wc-gateway-renovax.php` | `WC_Payment_Gateway` implementation |
 | `includes/class-renovax-webhook.php` | Signed webhook receiver |
+| `includes/class-renovax-blocks.php` + `assets/blocks.js` | Checkout block support |
 | `assets/icon.png` | Method icon shown at checkout |
 | `languages/*.po` + `*.pot` | Translations: en, es, fr, pt_BR, ru, ar |
 | `readme.txt` | wp.org-format header |
@@ -28,7 +29,7 @@ No database changes. No Composer dependencies.
 | Requirement | Detail |
 | --- | --- |
 | WordPress | 6.0+ |
-| WooCommerce | 8.0+ (HPOS — High-Performance Order Storage compatible) |
+| WooCommerce | 8.0+ (HPOS — High-Performance Order Storage compatible). Classic checkout and Checkout block |
 | PHP | 7.4+ with `hash` and the standard WP HTTP API |
 | HTTPS | Mandatory — RENOVAX Payments only delivers webhooks to `https://` URLs |
 | Outbound HTTPS | TCP 443 open to `payments.renovax.net` |
@@ -92,8 +93,9 @@ Done.
 
 1. Customer chooses **RENOVAX Payments** at checkout.
 2. The plugin calls `POST {api}/api/v1/merchant/invoices` sending the WC
-   order ID as `client_remote_id` (idempotent — a retry returns the same
-   invoice, no double-charge).
+   order ID as `client_remote_id` (a retry returns the same invoice, no
+   double-charge). If that invoice expired or the total changed, the plugin
+   creates a new one.
 3. Customer is redirected to `pay_url` and chooses **Crypto / Stripe /
    PayPal** on the RENOVAX Payments-hosted checkout.
 4. Once confirmed, RENOVAX Payments POSTs a signed webhook to
@@ -104,13 +106,16 @@ Done.
 
 | `event_type` | WooCommerce action |
 | --- | --- |
-| `invoice.paid` | `payment_complete()` + note with gross/net/fee |
+| `invoice.paid` | `payment_complete()` + note with gross/net/fee. `on-hold` if the invoice does not cover the order |
 | `invoice.overpaid` | `payment_complete()` + flagged overpaid note |
 | `invoice.partial` | `on-hold` + manual review note |
-| `invoice.expired` | `cancelled` (only if not already paid) |
+| `invoice.expired` | `cancelled`, only if the order is still `pending` and this is its current invoice |
 
 Refunds: from the WC admin, calls
-`POST /api/v1/merchant/invoices/{id}/refund` (full or partial).
+`POST /api/v1/merchant/invoices/{id}/refund`. A partial refund works only if
+the customer paid in the currency of the order. If they paid in another one
+(e.g. USDT), WooCommerce can refund only the full amount: make partial refunds
+in the RENOVAX Payments panel. The same applies to orders paid before 1.1.0.
 
 ---
 

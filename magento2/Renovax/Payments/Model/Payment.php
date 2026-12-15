@@ -45,11 +45,23 @@ class Payment extends AbstractMethod
             throw new \Magento\Framework\Exception\LocalizedException(__('No RENOVAX Payments invoice associated with this order.'));
         }
 
-        $client = new \Renovax\Payments\Model\Api\Client(
-            (string) $this->getConfigData('api_base_url'),
-            (string) $this->getConfigData('bearer_token')
-        );
-        $client->refundInvoice($invoiceId, (float) $amount, (string) $payment->getCreditmemo()?->getCustomerNote());
+        // Magento passes $amount in the base currency; the customer paid the order currency.
+        $creditmemo = $payment->getCreditmemo();
+        $refund     = (float) ($creditmemo ? $creditmemo->getGrandTotal() : $amount);
+        // The API expects the amount in the currency received: send none when everything is refunded.
+        $isFull = $refund > (float) $order->getGrandTotal() - 0.005;
+        $received = strtoupper((string) $payment->getAdditionalInformation('renovax_received_currency'));
+        if (!$isFull && $received !== strtoupper((string) $order->getOrderCurrencyCode())) {
+            throw new \Magento\Framework\Exception\LocalizedException(__(
+                'A partial refund is only possible when the payment was received in the order currency. Refund it from the RENOVAX Payments dashboard.'
+            ));
+        }
+
+        $token  = \Magento\Framework\App\ObjectManager::getInstance()
+            ->get(\Magento\Framework\Encryption\EncryptorInterface::class)
+            ->decrypt((string) $this->getConfigData('bearer_token'));
+        $client = new \Renovax\Payments\Model\Api\Client((string) $this->getConfigData('api_base_url'), $token);
+        $client->refundInvoice($invoiceId, $isFull ? null : $refund, (string) $creditmemo?->getCustomerNote());
 
         return $this;
     }

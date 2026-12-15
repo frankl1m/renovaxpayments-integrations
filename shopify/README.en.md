@@ -127,7 +127,11 @@ Done.
 | `invoice.paid` | `orderMarkAsPaid` + note with gross/net/fee/tx |
 | `invoice.overpaid` | `orderMarkAsPaid` + flagged note |
 | `invoice.partial` | Note only — manual review |
-| `invoice.expired` | `orderCancel` (with restock) |
+| `invoice.expired` | `orderCancel` (with restock), only if it is the order's last invoice and no partial payment arrived |
+| Payment of another amount or currency, or order already canceled | Note only — manual review |
+
+Notes are added to the order note without removing what it already had.
+Refunds are made from the RENOVAX Payments dashboard.
 
 ---
 

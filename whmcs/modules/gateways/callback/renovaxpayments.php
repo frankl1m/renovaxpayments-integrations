@@ -12,8 +12,10 @@
  *   200 — event processed (or already processed idempotently / ignored).
  *   401 — invalid HMAC signature.
  *   4xx — invalid payload.
- *   5xx — internal error; RENOVAX Payments retries with backoff.
+ *   503 — temporary failure; RENOVAX Payments retries for about 3 days.
  */
+
+use WHMCS\Database\Capsule;
 
 require_once __DIR__ . '/../../../init.php';
 require_once __DIR__ . '/../../../includes/gatewayfunctions.php';
@@ -30,13 +32,13 @@ if (!$gatewayParams['type']) {
 
 $secret = trim($gatewayParams['webhook_secret'] ?? '');
 if ($secret === '') {
-    http_response_code(500);
+    http_response_code(503);
     echo json_encode(['ok' => false, 'error' => 'webhook_secret_not_configured']);
     die();
 }
 
 // 1) Read raw body.
-$payload = trim((string) file_get_contents('php://input'));
+$payload = (string) file_get_contents('php://input');
 if ($payload === '') {
     http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'empty_body']);
@@ -62,14 +64,27 @@ if (!is_array($event)) {
     die();
 }
 
-$eventId   = $_SERVER['HTTP_X_RENOVAX_EVENT_ID']   ?? ($event['event_id'] ?? '');
-$eventType = $_SERVER['HTTP_X_RENOVAX_EVENT_TYPE'] ?? ($event['event_type'] ?? '');
+// The signature covers the body, not the headers.
+$eventId   = $event['event_id'] ?? ($_SERVER['HTTP_X_RENOVAX_EVENT_ID'] ?? '');
+$eventType = $event['event_type'] ?? '';
 $status    = $event['status']     ?? '';
 $invoiceId = (int) ($event['metadata']['whmcs_invoiceid'] ?? 0);
 
 if ($invoiceId <= 0) {
     http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'missing_whmcs_invoiceid']);
+    die();
+}
+
+// The merchant may serve other shops: an invoice number alone does not say that the payment is for this WHMCS.
+$siteKey = function ($url) {
+    return rtrim(preg_replace('#^https?://(www\.)?#i', '', strtolower(trim((string) $url))), '/');
+};
+$eventSite = $siteKey($event['metadata']['whmcs_systemurl'] ?? '');
+$thisSite  = $siteKey($gatewayParams['systemurl'] ?? ($CONFIG['SystemURL'] ?? ''));
+if ($eventSite !== '' && $thisSite !== '' && $eventSite !== $thisSite) {
+    logTransaction($gatewayModuleName, $event, 'Ignored (another WHMCS installation)');
+    echo json_encode(['ok' => true, 'ignored' => 'other_installation']);
     die();
 }
 
@@ -86,7 +101,6 @@ if ($eventId !== '') {
 // 6) Map event_type → action.
 $debug      = !empty($gatewayParams['debug']);
 $amountFiat = (float) ($event['invoice_amount'] ?? 0);
-$feeFiat    = (float) ($event['fee'] ?? 0);
 $txHash     = (string) ($event['tx_hash'] ?? '');
 
 switch ($eventType) {
@@ -103,14 +117,62 @@ switch ($eventType) {
             http_response_code(400);
             exit;
         }
-        checkCbTransID($renovaxId);
-        addInvoicePayment(
-            $invoiceId,
-            $renovaxId,
-            $amountFiat,
-            $feeFiat,
-            $gatewayModuleName
-        );
+        try {
+            // Two deliveries at once would both pass checkCbTransID(). MySQL frees the lock when the request ends.
+            $lock = Capsule::connection()->selectOne('SELECT GET_LOCK(?, 10) AS ok', ['renovax:' . $renovaxId]);
+            if ((int) $lock->ok !== 1) {
+                throw new RuntimeException('payment lock timeout');
+            }
+            checkCbTransID($renovaxId);
+
+            // addInvoicePayment() expects the client's currency. They differ with "Convert To For Processing".
+            $from    = strtoupper((string) ($event['invoice_currency'] ?? ''));
+            $invoice = Capsule::table('tblinvoices')
+                ->join('tblclients', 'tblclients.id', '=', 'tblinvoices.userid')
+                ->join('tblcurrencies', 'tblcurrencies.id', '=', 'tblclients.currency')
+                ->where('tblinvoices.id', $invoiceId)
+                ->first(['tblcurrencies.id', 'tblcurrencies.code', 'tblinvoices.total']);
+            if (!$invoice) {
+                throw new RuntimeException('client currency not found');
+            }
+            $credit = $amountFiat;
+            if ($from !== strtoupper($invoice->code)) {
+                $fromId = !empty($gatewayParams['convertto'])
+                    ? Capsule::table('tblcurrencies')->where('id', $gatewayParams['convertto'])->where('code', $from)->value('id')
+                    : null;
+                if (!$fromId) {
+                    logTransaction($gatewayModuleName, $event, 'Currency mismatch — manual review');
+                    echo json_encode(['ok' => true, 'skipped' => 'currency_mismatch']);
+                    die();
+                }
+                $credit = round((float) convertCurrency($amountFiat, $fromId, $invoice->id), 2);
+                // Rounding and small rate changes must not leave a few cents unpaid.
+                if (abs($credit - (float) $invoice->total) <= (float) $invoice->total * 0.01) {
+                    $credit = (float) $invoice->total;
+                }
+            }
+            // `fee` comes in the received currency (USDT, EUR...): keep its share of the payment.
+            $received = (float) ($event['amount_received'] ?? 0);
+            $feeFiat  = $received > 0 ? round((float) ($event['fee'] ?? 0) / $received * $credit, 2) : 0;
+
+            if (addInvoicePayment($invoiceId, $renovaxId, $credit, $feeFiat, $gatewayModuleName) === false) {
+                throw new RuntimeException('addInvoicePayment failed');
+            }
+        } catch (\Throwable $e) {
+            logTransaction($gatewayModuleName, $event + ['error' => $e->getMessage()], 'Error — will be retried');
+            http_response_code(503);
+            echo json_encode(['ok' => false, 'error' => 'temporary_failure']);
+            die();
+        }
+        try {
+            // Read by renovaxpayments_refund() to know the currency that was received.
+            Capsule::table('tblaccounts')->where('gateway', $gatewayModuleName)->where('transid', $renovaxId)
+                ->update(['description' => sprintf('Invoice Payment (received %s %s for %s %s)',
+                    $event['amount_received'] ?? '0', strtoupper((string) ($event['currency'] ?? '?')) ?: '?',
+                    number_format($amountFiat, 2, '.', ''), $from)]);
+        } catch (\Throwable $e) {
+            logTransaction($gatewayModuleName, ['error' => $e->getMessage()], 'Received currency not saved');
+        }
 
         $note = ($eventType === 'invoice.overpaid')
             ? sprintf('RENOVAX Payments OVERPAID: gross %s, net %s, fee %s, tx %s',
@@ -121,6 +183,7 @@ switch ($eventType) {
         break;
 
     case 'invoice.partial':
+    case 'invoice.partial_settled':
         logTransaction($gatewayModuleName, $event, 'Partial — manual review');
         break;
 

@@ -1,0 +1,36 @@
+@using Grand.Infrastructure
+@using Payments.Renovax
+@model Payments.Renovax.Models.ConfigurationModel
+@inject IContextAccessor contextAccessor
+@{
+    Layout = "_AdminLayout";
+    ViewBag.Title = "RENOVAX Payments";
+}
+
+<form asp-area="Admin" asp-controller="Renovax" asp-action="Configure" method="post">
+    <admin-page title="RENOVAX Payments" icon="bi-credit-card">
+        <page-actions>
+            <button type="submit" name="save" class="btn btn-primary">
+                <i class="bi bi-check-lg"></i> @Loc["Admin.Common.Save"]
+            </button>
+        </page-actions>
+
+        @await Component.InvokeAsync("StoreScope")
+
+        <div asp-validation-summary="All" class="text-danger"></div>
+        <div class="note note-info">
+            @Loc["Plugins.Payments.Renovax.Instructions"]
+            <code>@(contextAccessor.StoreContext.CurrentHost.Url.TrimEnd('/'))/@EndpointProvider.WebhookPath</code><br/>
+            @Loc["Plugins.Payments.Renovax.SecretsHint"]
+        </div>
+        <admin-card>
+            <div class="grand-fields grand-fields--2col">
+                <admin-field asp-for="BearerToken"/>
+                <admin-field asp-for="WebhookSecret"/>
+                <admin-field asp-for="InvoiceMinutes" size="sm"/>
+                <admin-field asp-for="DisplayOrder" size="sm"/>
+                <admin-field asp-for="ApiBaseUrl"/>
+            </div>
+        </admin-card>
+    </admin-page>
+</form>

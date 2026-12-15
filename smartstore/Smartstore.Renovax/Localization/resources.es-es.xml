@@ -1,0 +1,57 @@
+<Language Name="Español" IsDefault="false" IsRightToLeft="false">
+	<LocaleResource Name="Plugins.FriendlyName.Smartstore.Renovax" AppendRootKey="false">
+		<Value>RENOVAX Payments</Value>
+	</LocaleResource>
+	<LocaleResource Name="Plugins.Description.Smartstore.Renovax" AppendRootKey="false">
+		<Value>Acepta cripto, tarjeta, PayPal, PIX y más con RENOVAX Payments.</Value>
+	</LocaleResource>
+	<LocaleResource Name="Plugins.FriendlyName.Payments.Renovax" AppendRootKey="false">
+		<Value>Cripto, tarjeta, PayPal y más</Value>
+	</LocaleResource>
+	<LocaleResource Name="Plugins.Description.Payments.Renovax" AppendRootKey="false">
+		<Value>Paga con cripto, tarjeta, PayPal, PIX y más. Serás redirigido a RENOVAX Payments.</Value>
+	</LocaleResource>
+	<LocaleResource Name="Plugins.Smartstore.Renovax" AppendRootKey="false">
+		<Children>
+			<LocaleResource Name="Instructions">
+				<Value>En RENOVAX Payments edita tu comercio, crea un token de API, copia el webhook secret y pon la URL de webhook que aparece abajo.</Value>
+			</LocaleResource>
+			<LocaleResource Name="PaymentError">
+				<Value>No se pudo iniciar el pago. Tu pedido está guardado: inténtalo de nuevo desde esta página o contáctanos.</Value>
+			</LocaleResource>
+			<LocaleResource Name="NoPayment">
+				<Value>RENOVAX Payments no tiene ningún pago de este pedido.</Value>
+			</LocaleResource>
+			<LocaleResource Name="OnlyFullRefund">
+				<Value>El cliente pagó en {0}: desde aquí solo se puede reembolsar el total. Haz este reembolso en el panel de RENOVAX Payments.</Value>
+			</LocaleResource>
+			<LocaleResource Name="WebhookUrl">
+				<Value>URL de webhook</Value>
+			</LocaleResource>
+			<LocaleResource Name="BearerToken">
+				<Value>Bearer Token</Value>
+			</LocaleResource>
+			<LocaleResource Name="BearerToken.Hint">
+				<Value>Merchants &gt; Editar &gt; API Tokens. Déjalo vacío para conservar el guardado.</Value>
+			</LocaleResource>
+			<LocaleResource Name="WebhookSecret">
+				<Value>Webhook Secret</Value>
+			</LocaleResource>
+			<LocaleResource Name="WebhookSecret.Hint">
+				<Value>Aparece al editar el comercio. Déjalo vacío para conservar el guardado.</Value>
+			</LocaleResource>
+			<LocaleResource Name="InvoiceMinutes">
+				<Value>Minutos para pagar</Value>
+			</LocaleResource>
+			<LocaleResource Name="InvoiceMinutes.Hint">
+				<Value>Cuánto tiempo se puede pagar una factura, de 1 a 1440. Después el cliente puede reintentar desde la página del pedido.</Value>
+			</LocaleResource>
+			<LocaleResource Name="ApiBaseUrl">
+				<Value>URL de la API</Value>
+			</LocaleResource>
+			<LocaleResource Name="ApiBaseUrl.Hint">
+				<Value>Deja el valor por defecto.</Value>
+			</LocaleResource>
+		</Children>
+	</LocaleResource>
+</Language>

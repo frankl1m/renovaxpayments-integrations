@@ -28,21 +28,61 @@ class Renovax_API_Client
         return $this->request('POST', '/api/v1/merchant/invoices', $payload);
     }
 
+    /**
+     * Invoice the customer can pay now. The API always answers with the first invoice of a client_remote_id,
+     * even if it expired or has another amount, so a new id is derived from it: a double click still gets a
+     * single new invoice. Same algorithm as RenovaxPaymentsClient::payableInvoice in the other integrations.
+     */
+    public function payable_invoice(array $payload)
+    {
+        $base = $payload['client_remote_id'];
+        for ($try = 0; $try < 40; $try++) {
+            $invoice = $this->create_invoice($payload);
+            if (is_wp_error($invoice) || empty($invoice['id']) || self::is_reusable($invoice, $payload)) {
+                return $invoice;
+            }
+            // Starting again each day keeps the search short for an order that stays unpaid for months.
+            $payload['client_remote_id'] = $base . '-' . gmdate('Ymd')
+                . ($try === 0 ? '' : '-' . substr(hash('sha256', $invoice['id'] . '|' . $payload['amount']), 0, 16));
+        }
+        return new WP_Error('renovax_http', __('RENOVAX Payments returned an unexpected error. Please try again later.', 'renovaxpayments'));
+    }
+
+    public static function is_reusable(array $invoice, array $payload)
+    {
+        $status = (string) ($invoice['status'] ?? 'pending');
+        $same   = abs((float) ($invoice['amount'] ?? $payload['amount']) - (float) $payload['amount']) < 0.005
+            && strtoupper($invoice['currency'] ?? $payload['currency']) === strtoupper($payload['currency']);
+        if ($status === 'pending') {
+            return $same && (empty($invoice['expires_at']) || strtotime($invoice['expires_at']) > time());
+        }
+        if ($status === 'confirmed') {
+            return $same; // already paid: its page says so, and a second charge is avoided
+        }
+        return in_array($status, ['partially_paid', 'authorized', 'under_review', 'receipt_review', 'held'], true);
+    }
+
     public function get_invoice($invoice_id)
     {
         return $this->request('GET', '/api/v1/merchant/invoices/' . rawurlencode($invoice_id));
     }
 
-    public function refund_invoice($invoice_id, $amount = null, $reason = null)
+    /** $amount is in the currency that was received, which may not be the order currency; null refunds everything. */
+    public function refund_invoice($invoice_id, $amount = null)
     {
-        $body = [];
-        if ($amount !== null) {
-            $body['amount'] = (string) $amount;
+        $result = $this->request(
+            'POST',
+            '/api/v1/merchant/invoices/' . rawurlencode($invoice_id) . '/refund',
+            $amount === null ? [] : ['amount' => (string) $amount]
+        );
+        if (!is_wp_error($result) && ($result['status'] ?? '') !== 'success') {
+            return new WP_Error('renovax_refund', sprintf(
+                /* translators: %s: reason given by the API */
+                __('RENOVAX Payments did not accept the refund: %s', 'renovaxpayments'),
+                $result['message'] ?? $result['status'] ?? '-'
+            ));
         }
-        if ($reason !== null && $reason !== '') {
-            $body['reason'] = (string) $reason;
-        }
-        return $this->request('POST', '/api/v1/merchant/invoices/' . rawurlencode($invoice_id) . '/refund', $body);
+        return $result;
     }
 
     private function request($method, $path, ?array $body = null)
@@ -63,7 +103,7 @@ class Renovax_API_Client
         ];
 
         if ($body !== null) {
-            $args['body'] = wp_json_encode($body);
+            $args['body'] = wp_json_encode((object) $body);
         }
 
         $url      = $this->api_base . $path;

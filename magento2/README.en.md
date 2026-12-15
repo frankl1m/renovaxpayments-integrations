@@ -35,7 +35,7 @@ No external Composer dependencies. Compatible with Magento 2.4.x / Adobe Commerc
 | Requirement | Detail |
 | --- | --- |
 | Magento | 2.4.x / Adobe Commerce 2.4.x |
-| PHP | 7.4+ (8.1+ recommended) |
+| PHP | 8.1+ |
 | HTTPS | Mandatory — RENOVAX Payments only delivers webhooks to `https://` URLs |
 | Outbound HTTPS | TCP 443 open to `payments.renovax.net` |
 | RENOVAX Payments account | Active merchant at [payments.renovax.net](https://payments.renovax.net) |
@@ -102,7 +102,8 @@ Paste it as `webhook_url` in the merchant settings on RENOVAX Payments. Done.
 2. Magento creates the order with status `pending_payment` and redirects
    to `/renovax/redirect`.
 3. The controller calls `POST {api}/api/v1/merchant/invoices` sending the
-   `increment_id` as `client_remote_id` (idempotent).
+   `increment_id` as `client_remote_id` (idempotent). If that invoice already
+   expired or the order total changed, it creates a new one.
 4. Customer is redirected to `pay_url` and chooses Crypto / Stripe / PayPal
    on the RENOVAX Payments hosted checkout.
 5. Once confirmed, RENOVAX Payments POSTs a signed webhook to `/renovax/webhook`.
@@ -114,9 +115,12 @@ Paste it as `webhook_url` in the merchant settings on RENOVAX Payments. Done.
 | `invoice.paid` | Creates `Order\Invoice` (CAPTURE_OFFLINE) + state `processing` |
 | `invoice.overpaid` | Same + flagged note |
 | `invoice.partial` | Moves to `holded` with note |
-| `invoice.expired` | `cancel()` (if not already invoiced) |
+| `invoice.expired` | `cancel()`, only if it is the order's current invoice and no partial payment arrived |
+| Payment of another amount or currency, or order already canceled | Note for manual review; not invoiced |
 
 Refunds: from **Sales → Orders → View → Credit Memo** (full or partial).
+A partial refund is only possible if the customer paid in the order currency;
+if they paid in another one (for example USDT), use the RENOVAX Payments dashboard.
 
 ---
 

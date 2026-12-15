@@ -21,7 +21,8 @@ con **RENOVAX Payments** (crypto, PayPal, Stripe, PIX, Mercado Pago, etc.).
 | `package.json` | Dependencias (`express`, `dotenv`) |
 | `.env.example` | Plantilla de configuración |
 
-Sin base de datos. Stateless. Despliegable en cualquier Node 18+.
+Sin base de datos. Guarda la moneda recibida y los reembolsos en un archivo
+(`DATA_FILE`, por defecto `.data.json`): ponlo en un disco persistente. Node 18+.
 
 > **Modelo de despliegue**: este servicio es **single-tenant**: una
 > instancia por cada merchant RENOVAX Payments. Si vas a vender el conector como
@@ -126,7 +127,9 @@ Listo.
 
 Refunds: cuando el merchant emite un reembolso desde el panel Wix, Wix
 llama a `POST /v1/refund-transaction` y el SPI llama a
-`POST /api/v1/merchant/invoices/{id}/refund` en RENOVAX Payments.
+`POST /api/v1/merchant/invoices/{id}/refund` en RENOVAX Payments. Un reembolso
+parcial solo es posible si el cliente pagó en la moneda del pedido; si no, hazlo
+desde el panel de RENOVAX Payments.
 
 Configura WIX_APP_ID y WIX_APP_SECRET y solicita CASHIER.GET_ACCESS a Wix. Para cada pago final, el conector obtiene un token nuevo y envía ambas referencias a Wix Submit Event. Si falla la entrega, devuelve HTTP 503.
 

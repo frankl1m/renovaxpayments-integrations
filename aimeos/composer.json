@@ -1,0 +1,22 @@
+{
+    "name": "renovax/aimeos-payments",
+    "description": "RENOVAX Payments for Aimeos on Laravel: crypto, cards, PayPal, PIX and more.",
+    "type": "library",
+    "version": "1.0.0",
+    "license": "MIT",
+    "require": {
+        "php": "^8.1",
+        "ext-curl": "*",
+        "aimeos/aimeos-laravel": ">=2025.10"
+    },
+    "autoload": {
+        "psr-4": {
+            "Renovax\\Aimeos\\": "src/",
+            "Aimeos\\MShop\\Service\\Provider\\Payment\\": "src/Provider/"
+        },
+        "classmap": ["src/RenovaxPaymentsClient.php"]
+    },
+    "extra": {
+        "laravel": { "providers": ["Renovax\\Aimeos\\RenovaxServiceProvider"] }
+    }
+}

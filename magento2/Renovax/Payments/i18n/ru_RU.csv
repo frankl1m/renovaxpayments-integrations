@@ -12,3 +12,5 @@
 "RENOVAX Payments returned an unexpected error (%1).","RENOVAX Payments вернул непредвиденную ошибку (%1)."
 "RENOVAX Payments returned an invalid response.","RENOVAX Payments вернул некорректный ответ."
 "RENOVAX Payments bearer token is not configured.","Bearer Token RENOVAX Payments не настроен."
+"RENOVAX Payments invoice %1 was paid (%2 %3) but the order was canceled or its total changed. Manual review required.","Счёт RENOVAX Payments %1 оплачен (%2 %3), но заказ отменён или его сумма изменилась. Требуется ручная проверка."
+"A partial refund is only possible when the payment was received in the order currency. Refund it from the RENOVAX Payments dashboard.","Частичный возврат возможен, только если платёж получен в валюте заказа. Сделайте возврат в панели RENOVAX Payments."

@@ -35,10 +35,13 @@ class ShopifyClient {
           id
           cancelledAt
           displayFinancialStatus
+          note
+          totalPriceSet { shopMoney { amount currencyCode } }
         }
       }`,
       { id: orderGid }
     );
+    if (!data.order) throw new Error('Shopify order not found: ' + orderGid);
     return data.order;
   }
 
@@ -96,7 +99,10 @@ class ShopifyClient {
     return data.refundCreate.refund;
   }
 
-  async addOrderNote(orderGid, message) {
+  /** Adds to the note, which may hold the customer's own text. A redelivered webhook adds nothing. */
+  async addOrderNote(order, message) {
+    if ((order.note || '').includes(message)) return;
+    const note = [order.note, message].filter(Boolean).join('\n');
     const data = await this._gql(
       `mutation($input: OrderInput!) {
         orderUpdate(input: $input) {
@@ -104,9 +110,10 @@ class ShopifyClient {
           userErrors { field message }
         }
       }`,
-      { input: { id: orderGid, note: message } }
+      { input: { id: order.id, note } }
     );
     if (data.orderUpdate.userErrors?.length) throw new Error("Shopify rejected the order note");
+    order.note = note;
   }
 }
 

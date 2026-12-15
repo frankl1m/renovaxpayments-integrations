@@ -221,120 +221,136 @@ function renovaxpayments_link($params)
 
     $payload['metadata'] = $metadata;
 
-    $jsonPayload = json_encode($payload);
-    if ($jsonPayload === false) {
-        return _renovaxpayments_error(
-            'RenovaxPayments internal error: could not encode the request payload.',
-            array('json_error' => json_last_error_msg())
-        );
-    }
+    // The API answers with the first invoice of a client_remote_id, even if it expired or the DHRU
+    // invoice changed since then. The derived ids are stable, so reloading the page reuses the invoice.
+    for ($try = 0; ; $try++) {
+        $jsonPayload = json_encode($payload);
+        if ($jsonPayload === false) {
+            return _renovaxpayments_error(
+                'RenovaxPayments internal error: could not encode the request payload.',
+                array('json_error' => json_last_error_msg())
+            );
+        }
 
-    // --- HTTP request --------------------------------------------------------
-    $ch = curl_init($apiBase . '/api/merchant/invoices');
-    if ($ch === false) {
-        return _renovaxpayments_error(
-            'RenovaxPayments internal error: could not initialise cURL. Please contact the server administrator.'
-        );
-    }
+        // --- HTTP request --------------------------------------------------------
+        $ch = curl_init($apiBase . '/api/merchant/invoices');
+        if ($ch === false) {
+            return _renovaxpayments_error(
+                'RenovaxPayments internal error: could not initialise cURL. Please contact the server administrator.'
+            );
+        }
 
-    curl_setopt_array($ch, array(
-        CURLOPT_POST           => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 15,
-        CURLOPT_CONNECTTIMEOUT => 10,
-        CURLOPT_POSTFIELDS     => $jsonPayload,
-        CURLOPT_HTTPHEADER     => array(
-            'Authorization: Bearer ' . $token,
-            'Content-Type: application/json',
-            'Accept: application/json',
-        ),
-    ));
-
-    $body       = curl_exec($ch);
-    $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $curlErrno  = curl_errno($ch);
-    $curlErr    = curl_error($ch);
-    curl_close($ch);
-
-    // --- cURL-level errors (network, timeout, TLS) --------------------------
-    if ($body === false || $curlErrno !== 0) {
-        $userMsg = ($curlErrno === CURLE_OPERATION_TIMEOUTED)
-            ? 'RenovaxPayments did not respond in time. Please try again.'
-            : 'RenovaxPayments could not be reached. Please try again later or contact support.';
-
-        return _renovaxpayments_error($userMsg, array(
-            'curl_errno'  => $curlErrno,
-            'curl_error'  => $curlErr,
-            'invoiceid'   => $invoiceId,
+        curl_setopt_array($ch, array(
+            CURLOPT_POST           => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_POSTFIELDS     => $jsonPayload,
+            CURLOPT_HTTPHEADER     => array(
+                'Authorization: Bearer ' . $token,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ),
         ));
-    }
 
-    // --- HTTP-level errors --------------------------------------------------
-    if ($httpStatus === 401 || $httpStatus === 403) {
-        return _renovaxpayments_error(
-            'RenovaxPayments authentication failed. Please verify the Bearer Token in Payment Gateways settings.',
-            array('http_status' => $httpStatus, 'invoiceid' => $invoiceId)
-        );
-    }
+        $body       = curl_exec($ch);
+        $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErrno  = curl_errno($ch);
+        $curlErr    = curl_error($ch);
+        curl_close($ch);
 
-    if ($httpStatus === 402) {
-        $data  = json_decode($body, true);
-        $apiMsg = is_array($data) && !empty($data['message']) ? $data['message'] : 'Insufficient balance.';
-        return _renovaxpayments_error(
-            'RenovaxPayments: ' . $apiMsg,
-            array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
-        );
-    }
+        // --- cURL-level errors (network, timeout, TLS) --------------------------
+        if ($body === false || $curlErrno !== 0) {
+            $userMsg = ($curlErrno === CURLE_OPERATION_TIMEOUTED)
+                ? 'RenovaxPayments did not respond in time. Please try again.'
+                : 'RenovaxPayments could not be reached. Please try again later or contact support.';
 
-    if ($httpStatus === 403) {
-        $data  = json_decode($body, true);
-        $apiMsg = is_array($data) && !empty($data['message']) ? $data['message'] : 'Merchant disabled.';
-        return _renovaxpayments_error(
-            'RenovaxPayments: ' . $apiMsg,
-            array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
-        );
-    }
+            return _renovaxpayments_error($userMsg, array(
+                'curl_errno'  => $curlErrno,
+                'curl_error'  => $curlErr,
+                'invoiceid'   => $invoiceId,
+            ));
+        }
 
-    if ($httpStatus === 409) {
-        $data  = json_decode($body, true);
-        $apiMsg = is_array($data) && !empty($data['message']) ? $data['message'] : 'Duplicate amount.';
-        return _renovaxpayments_error(
-            'RenovaxPayments: ' . $apiMsg,
-            array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
-        );
-    }
+        // --- HTTP-level errors --------------------------------------------------
+        if ($httpStatus === 401) {
+            return _renovaxpayments_error(
+                'RenovaxPayments authentication failed. Please verify the Bearer Token in Payment Gateways settings.',
+                array('http_status' => $httpStatus, 'invoiceid' => $invoiceId)
+            );
+        }
 
-    if ($httpStatus === 422) {
+        if ($httpStatus === 402) {
+            $data  = json_decode($body, true);
+            $apiMsg = is_array($data) && !empty($data['message']) ? $data['message'] : 'Insufficient balance.';
+            return _renovaxpayments_error(
+                'RenovaxPayments: ' . $apiMsg,
+                array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
+            );
+        }
+
+        if ($httpStatus === 403) {
+            $data  = json_decode($body, true);
+            $apiMsg = is_array($data) && !empty($data['message']) ? $data['message'] : 'Merchant disabled.';
+            return _renovaxpayments_error(
+                'RenovaxPayments: ' . $apiMsg,
+                array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
+            );
+        }
+
+        if ($httpStatus === 409) {
+            $data  = json_decode($body, true);
+            $apiMsg = is_array($data) && !empty($data['message']) ? $data['message'] : 'Duplicate amount.';
+            return _renovaxpayments_error(
+                'RenovaxPayments: ' . $apiMsg,
+                array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
+            );
+        }
+
+        if ($httpStatus === 422) {
+            $data = json_decode($body, true);
+            $apiMsg = is_array($data) && !empty($data['message']) ? $data['message'] : 'Unprocessable request.';
+            return _renovaxpayments_error(
+                'RenovaxPayments rejected the request: ' . $apiMsg,
+                array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
+            );
+        }
+
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            return _renovaxpayments_error(
+                'RenovaxPayments returned an unexpected error. Please try again later or contact support.',
+                array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
+            );
+        }
+
+        // --- Response parsing ---------------------------------------------------
         $data = json_decode($body, true);
-        $apiMsg = is_array($data) && !empty($data['message']) ? $data['message'] : 'Unprocessable request.';
-        return _renovaxpayments_error(
-            'RenovaxPayments rejected the request: ' . $apiMsg,
-            array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
-        );
-    }
 
-    if ($httpStatus < 200 || $httpStatus >= 300) {
-        return _renovaxpayments_error(
-            'RenovaxPayments returned an unexpected error. Please try again later or contact support.',
-            array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
-        );
-    }
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            return _renovaxpayments_error(
+                'RenovaxPayments returned an invalid response. Please try again later.',
+                array('json_error' => json_last_error_msg(), 'body' => substr($body, 0, 500))
+            );
+        }
 
-    // --- Response parsing ---------------------------------------------------
-    $data = json_decode($body, true);
+        if (!is_array($data) || empty($data['pay_url'])) {
+            return _renovaxpayments_error(
+                'RenovaxPayments returned an incomplete response (missing pay_url). Please try again later.',
+                array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
+            );
+        }
 
-    if (json_last_error() !== JSON_ERROR_NONE) {
-        return _renovaxpayments_error(
-            'RenovaxPayments returned an invalid response. Please try again later.',
-            array('json_error' => json_last_error_msg(), 'body' => substr($body, 0, 500))
-        );
-    }
-
-    if (!is_array($data) || empty($data['pay_url'])) {
-        return _renovaxpayments_error(
-            'RenovaxPayments returned an incomplete response (missing pay_url). Please try again later.',
-            array('http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body)
-        );
+        if (_renovaxpayments_is_payable($data, $payload['amount'])) {
+            break;
+        }
+        if ($try >= 40 || empty($data['id'])) {
+            return _renovaxpayments_error(
+                'RenovaxPayments could not create a new payment link. Please contact support.',
+                array('invoiceid' => $invoiceId)
+            );
+        }
+        $payload['client_remote_id'] = $invoiceId . '-' . gmdate('Ymd')
+            . ($try === 0 ? '' : '-' . substr(hash('sha256', $data['id'] . '|' . $payload['amount']), 0, 16));
     }
 
     // --- Render payment button ----------------------------------------------
@@ -347,4 +363,18 @@ function renovaxpayments_link($params)
     return '<a class="btn btn-success pt-3 pb-3" style="width:100%;background-color:#198754!important;color:#fff!important;" href="' . $payUrl . '">'
          . $payNow . ' · RENOVAX Payments'
          . '</a>';
+}
+
+/** Whether the customer can still use this invoice to pay $amount (or has already paid it). */
+function _renovaxpayments_is_payable($invoice, $amount)
+{
+    $status = isset($invoice['status']) ? $invoice['status'] : 'pending';
+    $same   = !isset($invoice['amount']) || abs((float) $invoice['amount'] - (float) $amount) < 0.005;
+    if ($status === 'pending') {
+        return $same && (empty($invoice['expires_at']) || strtotime($invoice['expires_at']) > time());
+    }
+    if ($status === 'confirmed') {
+        return $same;
+    }
+    return in_array($status, array('partially_paid', 'authorized', 'under_review', 'receipt_review', 'held'), true);
 }

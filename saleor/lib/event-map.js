@@ -15,6 +15,8 @@ const RENOVAX_TO_SALEOR = {
   'invoice.paid':     { type: 'CHARGE_SUCCESS' },
   'invoice.overpaid': { type: 'CHARGE_SUCCESS', message: 'OVERPAID — verify before fulfillment' },
   'invoice.partial':  { type: 'CHARGE_FAILURE', message: 'PARTIAL payment received — manual reconciliation required' },
+  'invoice.partial_settled': { type: 'CHARGE_FAILURE', message: 'PARTIAL payment settled — manual reconciliation required' },
+  'invoice.failed':   { type: 'CHARGE_FAILURE', message: 'Payment failed' },
   'invoice.expired':  { type: 'CANCEL_SUCCESS', message: 'Invoice expired without payment' },
   'invoice.voided': { type: 'CANCEL_SUCCESS', message: 'Invoice canceled' },
   'invoice.refunded': { type: 'REFUND_SUCCESS' },

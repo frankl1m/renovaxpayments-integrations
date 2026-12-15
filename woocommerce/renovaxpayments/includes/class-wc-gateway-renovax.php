@@ -2,7 +2,7 @@
 /**
  * RENOVAX Payments — WooCommerce Payment Gateway.
  *
- * Classic WC_Payment_Gateway implementation. The customer is redirected to the
+ * Used by the classic checkout and by the Checkout block. The customer is redirected to the
  * RENOVAX Payments hosted checkout (pay_url) where they choose Crypto / Stripe / PayPal.
  * Payment confirmation arrives via the signed webhook handled in
  * class-renovax-webhook.php.
@@ -140,7 +140,7 @@ class WC_Gateway_Renovax extends WC_Payment_Gateway
             $this->api_address($order->get_address('shipping'))
         );
 
-        $response = $client->create_invoice($payload);
+        $response = $client->payable_invoice($payload);
 
         if (is_wp_error($response)) {
             $message = $response->get_error_message();
@@ -195,9 +195,24 @@ class WC_Gateway_Renovax extends WC_Payment_Gateway
             return new WP_Error('renovax_no_invoice', __('No RENOVAX Payments invoice associated with this order.', 'renovaxpayments'));
         }
 
+        // The API refunds in the currency the customer paid with (e.g. USDT), so only a full refund, which
+        // needs no amount, is possible when it is not the order currency.
+        if ($amount !== null && (float) $amount > (float) $order->get_total() - 0.005) {
+            $amount = null;
+        }
+        $received = (string) $order->get_meta('_renovax_received_currency');
+        if ($amount !== null && strtoupper($received) !== strtoupper($order->get_currency())) {
+            return new WP_Error('renovax_partial_refund', sprintf(
+                /* translators: 1: currency the customer paid with, 2: order currency */
+                __('The customer paid in %1$s, not in %2$s: from WooCommerce only the full amount can be refunded. Make partial refunds in the RENOVAX Payments panel.', 'renovaxpayments'),
+                $received !== '' ? $received : '?',
+                $order->get_currency()
+            ));
+        }
+
         $logger   = $this->debug_log ? wc_get_logger() : null;
         $client   = new Renovax_API_Client($this->api_base_url, $this->bearer_token, $logger);
-        $response = $client->refund_invoice($invoice_id, $amount, $reason);
+        $response = $client->refund_invoice($invoice_id, $amount);
 
         if (is_wp_error($response)) {
             return $response;
@@ -206,7 +221,7 @@ class WC_Gateway_Renovax extends WC_Payment_Gateway
         $order->add_order_note(sprintf(
             /* translators: 1: refunded amount, 2: invoice UUID */
             __('RENOVAX Payments refund processed: %1$s (invoice %2$s).', 'renovaxpayments'),
-            wc_price($amount, ['currency' => $order->get_currency()]),
+            wc_price($amount ?? $order->get_total(), ['currency' => $order->get_currency()]),
             $invoice_id
         ));
 

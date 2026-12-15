@@ -1,0 +1,3 @@
+<FilesMatch "^(config.*\.php|bootstrap\.php|.*\.sql)$">
+    Require all denied
+</FilesMatch>

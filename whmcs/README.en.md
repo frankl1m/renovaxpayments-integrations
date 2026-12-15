@@ -100,14 +100,23 @@ Done.
 
 | RENOVAX Payments `event_type` | WHMCS action |
 | --- | --- |
-| `invoice.paid` | `addInvoicePayment(invoiceid, eventId, amount_received_fiat, fee, 'renovaxpayments')` |
+| `invoice.paid` | `addInvoicePayment(invoiceid, invoice_id, invoice_amount, fee, 'renovaxpayments')` |
 | `invoice.overpaid` | Same + flagged note in the log |
-| `invoice.partial` | `logTransaction` only (manual review) |
+| `invoice.partial` / `invoice.partial_settled` | `logTransaction` only (manual review) |
 | `invoice.expired` | `logTransaction` only (WHMCS handles its own timeout) |
 
 **Refunds**: from **Billing → Transactions → (transaction) → Refund**,
 WHMCS calls `renovaxpayments_refund()` which calls
-`POST /api/v1/merchant/invoices/{id}/refund` on RENOVAX Payments.
+`POST /api/v1/merchant/invoices/{id}/refund` on RENOVAX Payments. A full refund is
+always sent. A partial one only if the payment was received in the invoice currency;
+otherwise (USDT, for example) WHMCS declines it and you do it in the RENOVAX Payments
+dashboard. Payments credited before this version only allow a full refund.
+
+WHMCS creates or retrieves the payment **every time the invoice is opened**. If the previous
+one expired or the amount changed, a new one is created; if it is still valid, it is reused.
+
+The callback only credits the payment if its currency is the client's. With **Convert To For
+Processing**, it converts the amount at the WHMCS rate.
 
 ---
 
@@ -193,7 +202,9 @@ Make sure to:
 | WHMCS invoice never moves to `Paid` | Webhook URL not registered in RENOVAX Payments, or the callback is not public |
 | `RENOVAX Payments authentication failed` at checkout | Wrong or expired `Bearer Token` |
 | Customer sees `RENOVAX Payments returned an incomplete response` | Merchant has no active payment methods on RENOVAX Payments |
-| Refund declined | The stored `transid` is not a valid RENOVAX Payments invoice UUID (verify `addInvoicePayment` received the correct `invoice_id`) |
+| `Currency mismatch` in Gateway Log | The payment is not in the client's currency: credit it by hand |
+| `Ignored (another WHMCS installation)` | The payment was created in another WHMCS that uses the same merchant |
+| Refund declined | It is partial and the payment was received in another currency, or the stored `transid` is not a valid RENOVAX Payments invoice UUID (verify `addInvoicePayment` received the correct `invoice_id`) |
 
 Enable **Debug log** in the gateway settings. Events appear in
 **Utilities → Logs → Gateway Log** filtered by `renovaxpayments`.

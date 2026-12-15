@@ -54,6 +54,7 @@ As root, via SCP:
 
 ```bash
 scp processing/pmrenovax.php          root@billmgr:/usr/local/mgr5/processing/
+scp processing/RenovaxPaymentsClient.php root@billmgr:/usr/local/mgr5/processing/
 scp etc/billmgr_mod_pmrenovax.xml     root@billmgr:/usr/local/mgr5/etc/xml/
 scp callback/renovax_callback.php     root@billmgr:/var/www/billmgr/callback/
 ssh root@billmgr 'chmod 755 /usr/local/mgr5/processing/pmrenovax.php && chmod 644 /usr/local/mgr5/etc/xml/billmgr_mod_pmrenovax.xml'
@@ -122,7 +123,7 @@ Done.
 | `invoice.paid` | `status=paid` |
 | `invoice.overpaid` | `status=paid` (review in logs) |
 | `invoice.partial` | `status=inpay` |
-| `invoice.expired` | `status=cancelled` |
+| `invoice.expired` | No change: the customer can pay again with a new invoice |
 
 Issue refunds through RENOVAX Payments for supported providers.
 

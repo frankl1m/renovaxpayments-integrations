@@ -3,7 +3,7 @@
  * Plugin Name:       RENOVAX Payments for WooCommerce
  * Plugin URI:        https://github.com/frankl1m/renovaxpayments-integrations/tree/main/woocommerce
  * Description:       Multi-platform payment gateway: Crypto (USDT, USDC, EURC, DAI on BSC, Ethereum, Polygon, Arbitrum, Base, Optimism, Avalanche, Tron, Solana...), Stripe (cards), PayPal and more — all behind a single checkout.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Author:            RENOVAX Payments
  * Author URI:        https://payments.renovax.net
  * License:           GPL-2.0+
@@ -20,7 +20,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('RENOVAXPAYMENTS_VERSION', '1.0.0');
+define('RENOVAXPAYMENTS_VERSION', '1.1.0');
 define('RENOVAXPAYMENTS_PLUGIN_FILE', __FILE__);
 define('RENOVAXPAYMENTS_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('RENOVAXPAYMENTS_PLUGIN_URL', plugin_dir_url(__FILE__));
@@ -64,5 +64,11 @@ add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($links)
 add_action('before_woocommerce_init', function () {
     if (class_exists(\Automattic\WooCommerce\Utilities\FeaturesUtil::class)) {
         \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('custom_order_tables', __FILE__, true);
+        \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('cart_checkout_blocks', __FILE__, true);
     }
+});
+
+add_action('woocommerce_blocks_payment_method_type_registration', function ($registry) {
+    require_once RENOVAXPAYMENTS_PLUGIN_DIR . 'includes/class-renovax-blocks.php';
+    $registry->register(new Renovax_Blocks());
 });

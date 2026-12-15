@@ -36,12 +36,13 @@ module.exports = async function transactionProcess({ event, config }) {
     const result  = STATUS_TO_RESULT[invoice.status] || 'CHARGE_REQUEST';
     return {
       result,
-      amount:       invoice.amount_received_fiat ?? invoice.amount ?? amount,
+      amount:       invoice.amount ?? amount,
       pspReference: invoice.id,
       message:      `RENOVAX Payments status: ${invoice.status}`,
       externalUrl:  invoice.pay_url,
     };
   } catch (err) {
-    return { result: 'CHARGE_FAILURE', amount: amount || 0, message: `RENOVAX Payments error: ${err.message}` };
+    // Not knowing the state is not a failed payment: the webhook reports it later.
+    return { result: 'CHARGE_REQUEST', amount: amount || 0, pspReference: invoiceId, message: `RENOVAX Payments error: ${err.message}` };
   }
 };

@@ -26,11 +26,56 @@ class Client
         return $this->request('POST', '/api/v1/merchant/invoices', $payload);
     }
 
+    /**
+     * Invoice the customer can pay now. The API always answers with the first invoice of a
+     * client_remote_id, even if it expired or has another amount, so a new id is derived from it:
+     * a double click still gets a single new invoice.
+     */
+    public function payableInvoice(array $payload): array
+    {
+        $base = $payload['client_remote_id'];
+        for ($try = 0; $try < 40; $try++) {
+            $invoice = $this->createInvoice($payload);
+            if (empty($invoice['id']) || empty($invoice['pay_url'])) {
+                throw new LocalizedException(__('RENOVAX Payments returned an invalid response.'));
+            }
+            if (self::isReusable($invoice, $payload)) {
+                return $invoice;
+            }
+            // Starting again each day keeps the search short for an invoice that stays unpaid for months.
+            $payload['client_remote_id'] = $base . '-' . gmdate('Ymd')
+                . ($try === 0 ? '' : '-' . substr(hash('sha256', $invoice['id'] . '|' . $payload['amount']), 0, 16));
+        }
+        throw new LocalizedException(__('RENOVAX Payments returned an invalid response.'));
+    }
+
+    public static function isReusable(array $invoice, array $payload): bool
+    {
+        $status = (string) ($invoice['status'] ?? 'pending');
+        $same   = abs((float) ($invoice['amount'] ?? $payload['amount']) - (float) $payload['amount']) < 0.005
+            && strtoupper($invoice['currency'] ?? $payload['currency']) === strtoupper($payload['currency']);
+        if ($status === 'pending') {
+            return $same && (empty($invoice['expires_at']) || strtotime($invoice['expires_at']) > time());
+        }
+        if ($status === 'confirmed') {
+            return $same; // already paid: its page says so, and a second charge is avoided
+        }
+        return in_array($status, ['partially_paid', 'authorized', 'under_review', 'receipt_review', 'held'], true);
+    }
+
+    /** Whether the paid invoice covers $amount: the order may have changed after the invoice was created. */
+    public static function covers(array $event, float $amount, string $currency): bool
+    {
+        return strtoupper((string) ($event['invoice_currency'] ?? '')) === strtoupper($currency)
+            && (float) ($event['invoice_amount'] ?? 0) > $amount - 0.005;
+    }
+
     public function getInvoice(string $id): array
     {
         return $this->request('GET', '/api/v1/merchant/invoices/' . rawurlencode($id));
     }
 
+    /** $amount is in the currency that was received, which may not be the order currency; null refunds everything. */
     public function refundInvoice(string $id, ?float $amount = null, ?string $reason = null): array
     {
         $body = [];
@@ -40,7 +85,11 @@ class Client
         if ($reason !== null && $reason !== '') {
             $body['reason'] = $reason;
         }
-        return $this->request('POST', '/api/v1/merchant/invoices/' . rawurlencode($id) . '/refund', $body);
+        $result = $this->request('POST', '/api/v1/merchant/invoices/' . rawurlencode($id) . '/refund', $body);
+        if (($result['status'] ?? '') !== 'success') {
+            throw new LocalizedException(__('RENOVAX Payments rejected the request: %1', $result['message'] ?? ''));
+        }
+        return $result;
     }
 
     private function request(string $method, string $path, ?array $body = null): array

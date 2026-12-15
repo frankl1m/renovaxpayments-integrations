@@ -1,0 +1,18 @@
+{
+    "name": "renovax/bagisto-payments",
+    "description": "RENOVAX Payments for Bagisto: crypto, cards, PayPal, PIX and more.",
+    "type": "library",
+    "version": "1.0.0",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "ext-curl": "*"
+    },
+    "autoload": {
+        "psr-4": { "Renovax\\Bagisto\\": "src/" },
+        "classmap": ["src/RenovaxPaymentsClient.php"]
+    },
+    "extra": {
+        "laravel": { "providers": ["Renovax\\Bagisto\\RenovaxServiceProvider"] }
+    }
+}

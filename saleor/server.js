@@ -32,7 +32,8 @@ const express = require('express');
 const { buildManifest }            = require('./lib/manifest');
 const { makeAPL }                  = require('./lib/apl');
 const { makeConfigStore }          = require('./lib/config-store');
-const { verifySaleorSignature }    = require('./lib/jws-verify');
+const { verifySaleorSignature, verifyDashboardToken } = require('./lib/jws-verify');
+const { SaleorClient }             = require('./lib/saleor-client');
 const { RenovaxClient }            = require('./lib/renovax');
 
 const paymentGatewayInitialize  = require('./webhooks/payment-gateway-initialize');
@@ -73,7 +74,6 @@ app.get('/api/manifest', (_req, res) => {
 // Saleor handshake: it POSTs { auth_token } and we persist it for this saleorApiUrl.
 app.post('/api/register', async (req, res) => {
   const saleorApiUrl  = req.get('Saleor-Api-Url');
-  const saleorDomain  = req.get('Saleor-Domain') || (saleorApiUrl ? new URL(saleorApiUrl).host : null);
   let payload;
   try { payload = JSON.parse(req.body.toString('utf8')); }
   catch { return res.status(400).json({ success: false, error: { code: 'INVALID_JSON' } }); }
@@ -81,11 +81,16 @@ app.post('/api/register', async (req, res) => {
   if (!saleorApiUrl || !payload?.auth_token) {
     return res.status(400).json({ success: false, error: { code: 'MISSING_FIELDS' } });
   }
+  // Without this check anyone could replace the token of an installed store.
+  let saleorAppId;
+  try { saleorAppId = await new SaleorClient({ saleorApiUrl, appToken: payload.auth_token }).appId(); }
+  catch { return res.status(401).json({ success: false, error: { code: 'INVALID_TOKEN' } }); }
   await apl.set({
     saleorApiUrl,
-    domain:    saleorDomain,
+    domain:    req.get('Saleor-Domain') || new URL(saleorApiUrl).host,
     token:     payload.auth_token,
     appId:     'net.renovax.payments.saleor',
+    saleorAppId,
     jwks:      null,
   });
   res.json({ success: true });
@@ -100,9 +105,20 @@ app.get('/configuration.js', (_req, res) => {
   res.sendFile(path.join(__dirname, 'ui', 'configuration.js'));
 });
 
+/** Only a Dashboard user who can handle payments may read or replace the credentials of their store. */
+async function isStoreAdmin(req, saleorApiUrl) {
+  try {
+    const install = await apl.get(saleorApiUrl);
+    if (!install) return false;
+    await verifyDashboardToken({ saleorApiUrl, token: req.get('Authorization-Bearer'), appId: install.saleorAppId });
+    return true;
+  } catch { return false; }
+}
+
 app.get('/api/configuration', async (req, res) => {
   const saleorApiUrl = req.query.saleorApiUrl;
   if (!saleorApiUrl) return res.status(400).json({ ok: false, error: 'missing_saleor_api_url' });
+  if (!await isStoreAdmin(req, saleorApiUrl)) return res.status(401).json({ ok: false, error: 'unauthorized' });
   const cfg = await configStore.get(saleorApiUrl);
   if (!cfg) return res.json({ ok: true, configured: false });
   res.json({
@@ -117,11 +133,9 @@ app.get('/api/configuration', async (req, res) => {
 });
 
 app.post('/api/configuration', async (req, res) => {
-  let body;
-  try { body = JSON.parse(req.body.toString('utf8')); }
-  catch { return res.status(400).json({ ok: false, error: 'invalid_json' }); }
-  const { saleorApiUrl, renovaxApiBase, renovaxBearerToken, renovaxWebhookSecret } = body;
+  const { saleorApiUrl, renovaxApiBase, renovaxBearerToken, renovaxWebhookSecret } = req.body || {};
   if (!saleorApiUrl)        return res.status(400).json({ ok: false, error: 'missing_saleor_api_url' });
+  if (!await isStoreAdmin(req, saleorApiUrl)) return res.status(401).json({ ok: false, error: 'unauthorized' });
   if (!renovaxBearerToken)  return res.status(400).json({ ok: false, error: 'missing_bearer' });
   if (!renovaxWebhookSecret)return res.status(400).json({ ok: false, error: 'missing_webhook_secret' });
 
@@ -160,6 +174,7 @@ function makeSaleorWebhook(handler) {
       const out = await handler({
         event,
         config:       cfg,
+        configStore,
         saleorApiUrl,
         ttlMinutes:   INVOICE_TTL_MINUTES,
       });

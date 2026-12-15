@@ -1,0 +1,11 @@
+{
+  "Group": "Payment methods",
+  "FriendlyName": "RENOVAX Payments",
+  "SystemName": "Payments.Renovax",
+  "Version": "1.0.0",
+  "SupportedVersions": [ "5.00" ],
+  "Author": "RENOVAX Payments",
+  "DisplayOrder": 1,
+  "FileName": "Nop.Plugin.Payments.Renovax.dll",
+  "Description": "Crypto, cards, PayPal, PIX, Mercado Pago and more through the RENOVAX Payments hosted checkout"
+}

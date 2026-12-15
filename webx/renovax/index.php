@@ -117,7 +117,7 @@ $flashMessages = [
         fetch('status.php?iid=' + encodeURIComponent(iid))
             .then(function (r) { return r.json(); })
             .then(function (d) {
-                if (d && d.status === 'paid') {
+                if (d && (d.status === 'paid' || d.status === 'overpaid')) {
                     node.innerHTML = '<span class="text-success"><i class="bi bi-check-circle-fill"></i> Balance: ' + d.balance_after + '</span>';
                 } else if (attempts < maxAttempts) {
                     setTimeout(tick, 5000);

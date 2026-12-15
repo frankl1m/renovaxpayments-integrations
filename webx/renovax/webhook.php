@@ -103,7 +103,7 @@ if ($eventType === 'invoice.partial_settled' && $status === 'partially_settled')
     $status = 'partially_paid';
 }
 if (!in_array($eventType, $creditable, true) || ($status !== 'confirmed' && !($eventType === 'invoice.partial' && $status === 'partially_paid'))) {
-    if ($eventType === 'invoice.expired') {
+    if ($eventType === 'invoice.expired' && $row['status'] === 'pending') {
         $upd = $pdo->prepare('UPDATE pagos_renovax SET status = "expired", event_id = :eid WHERE id = :id');
         $upd->execute([':eid' => $eventId ?: null, ':id' => $row['id']]);
         $pdo->commit();
@@ -127,9 +127,11 @@ $lowerBound  = $requested * (1 - $tolerance);
 $upperBound  = $requested * (1 + $tolerance);
 
 $finalStatus = 'paid';
-if ($eventType === 'invoice.partial' || $netFiat < $lowerBound) {
+// The tolerance applies to what the customer paid: the fee alone must not turn a full payment into a partial one.
+$paidFiat = $invoiceAmt > 0 ? $invoiceAmt : $netFiat;
+if ($eventType === 'invoice.partial' || $paidFiat < $lowerBound) {
     $finalStatus = 'partial';
-} elseif ($eventType === 'invoice.overpaid' || $netFiat > $upperBound) {
+} elseif ($eventType === 'invoice.overpaid' || $paidFiat > $upperBound) {
     $finalStatus = 'overpaid';
 }
 
@@ -145,16 +147,21 @@ try {
         $upd->bindValue(':amt', number_format($netFiat, 3, '.', ''), PDO::PARAM_STR);
         $upd->bindValue(':uid', (int) $row['webx_user_id'], PDO::PARAM_INT);
         $upd->execute();
+        if ($upd->rowCount() !== 1) {
+            throw new RuntimeException('user not found');
+        }
 
         $balStmt = $pdo->prepare('SELECT balance FROM users WHERE id = :uid');
         $balStmt->execute([':uid' => (int) $row['webx_user_id']]);
-        $balanceAfter = (float) $balStmt->fetchColumn();
+        $balanceAfter  = (float) $balStmt->fetchColumn();
+        $balanceBefore = $balanceAfter - $netFiat;
     }
 
     $upd2 = $pdo->prepare(
         'UPDATE pagos_renovax SET
             event_id        = :eid,
             amount_received = :rec,
+            balance_antes   = :before,
             balance_despues = :bal,
             tx_hash         = :tx,
             status          = :status
@@ -163,6 +170,7 @@ try {
     $upd2->execute([
         ':eid'    => $eventId ?: null,
         ':rec'    => number_format($invoiceAmt, 2, '.', ''),
+        ':before' => number_format($balanceBefore, 3, '.', ''),
         ':bal'    => number_format($balanceAfter, 3, '.', ''),
         ':tx'     => $txHash !== '' ? $txHash : null,
         ':status' => $finalStatus,

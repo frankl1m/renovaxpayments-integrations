@@ -27,6 +27,7 @@
 declare(strict_types=1);
 
 require_once '/usr/local/mgr5/processing/pmcommon.php';
+require_once __DIR__ . '/RenovaxPaymentsClient.php';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -186,7 +187,8 @@ function renovax_prepare_payment(array $input): void
         exit(1);
     }
 
-    $resp = renovax_http('POST', $cfg['api_base'] . '/api/v1/merchant/invoices', $cfg['token'], [
+    $client  = new RenovaxPaymentsClient($cfg['api_base'], $cfg['token'], 'RenovaxBILLmanager/1.0');
+    $payload = [
         'amount'             => number_format((float) $amount, 2, '.', ''),
         'currency'           => $currency,
         'client_remote_id'   => $billmgrId,
@@ -198,17 +200,18 @@ function renovax_prepare_payment(array $input): void
             'billmgr_payment_id' => $billmgrId,
             'billmgr_email'      => $email,
         ],
-    ]);
-
-    if ($resp['status'] < 200 || $resp['status'] >= 300 || empty($resp['data']['pay_url'])) {
-        renovax_log('error', 'PreparePayment failed', ['status' => $resp['status'], 'body' => $resp['raw']]);
-        echo json_encode(['error' => 'create_invoice_failed', 'status' => $resp['status']]);
+    ];
+    try {
+        $invoice = $client->payableInvoice($payload);
+    } catch (RuntimeException $e) {
+        renovax_log('error', 'PreparePayment failed', ['error' => $e->getMessage()]);
+        echo json_encode(['error' => 'create_invoice_failed']);
         exit(1);
     }
 
     echo json_encode([
-        'externalid' => $resp['data']['id'],
-        'redirect'   => $resp['data']['pay_url'],
+        'externalid' => $invoice['id'],
+        'redirect'   => $invoice['pay_url'],
     ]);
 }
 
@@ -230,6 +233,11 @@ function renovax_pay(array $input): void
     if ($resp['status'] !== 200 || empty($resp['data']['pay_url'])) {
         echo json_encode(['error' => 'invoice_not_found']);
         exit(1);
+    }
+    $same = ['amount' => $payment['amount'] ?? $resp['data']['amount'], 'currency' => $payment['currency'] ?? ''];
+    if (!RenovaxPaymentsClient::isReusable($resp['data'], $same)) {
+        renovax_prepare_payment($input);
+        return;
     }
 
     echo json_encode(['redirect' => $resp['data']['pay_url']]);
@@ -274,7 +282,8 @@ function renovax_pay_callback(array $input): void
     $eventType = (string) ($event['event_type'] ?? '');
 
     if ($billmgrId === '') {
-        echo json_encode(['ok' => false, 'error' => 'missing_billmgr_payment_id']);
+        // An event of another integration that shares the merchant: nothing to retry.
+        echo json_encode(['ok' => true, 'ignored' => 'missing_billmgr_payment_id']);
         exit(0);
     }
 
@@ -282,10 +291,10 @@ function renovax_pay_callback(array $input): void
     // The actual mgr command depends on the version; for billmgr 6:
     //   billmgr -m billmgr payment.edit elid=<id> status=<status>
     $billmgr = '/usr/local/mgr5/sbin/mgrctl';
+    // An expired invoice does not cancel the payment: the customer may have a newer invoice, or may have paid it.
     $status = match ($eventType) {
-        'invoice.paid', 'invoice.overpaid' => 'paid',
+        'invoice.paid', 'invoice.overpaid' => ($event['status'] ?? '') === 'confirmed' ? 'paid' : null,
         'invoice.partial', 'invoice.partial_settled' => 'inpay',
-        'invoice.expired'                  => 'cancelled',
         default                            => null,
     };
     if ($status !== null) {

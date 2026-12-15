@@ -12,7 +12,7 @@
  * because the actual payload is the raw HTTP body).
  */
 
-const { createRemoteJWKSet, compactVerify } = require('jose');
+const { createRemoteJWKSet, flattenedVerify, jwtVerify } = require('jose');
 
 const JWKS_CACHE = new Map();
 const TTL_MS     = 10 * 60 * 1000;
@@ -39,12 +39,22 @@ async function verifySaleorSignature({ saleorApiUrl, signatureHeader, rawBody })
 
   const [protectedHeader, , signature] = parts;
   const payload = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody));
-  const payloadB64 = payload.toString('base64url');
-  const compact    = `${protectedHeader}.${payloadB64}.${signature}`;
+  // Saleor signs the raw body (RFC 7797, "b64": false), not its base64url form.
+  const { b64 } = JSON.parse(Buffer.from(protectedHeader, 'base64url').toString('utf8'));
 
-  const jwks = getJwks(saleorApiUrl);
-  await compactVerify(compact, jwks);
+  await flattenedVerify({
+    protected: protectedHeader,
+    payload:   b64 === false ? payload : payload.toString('base64url'),
+    signature,
+  }, getJwks(saleorApiUrl));
   return true;
 }
 
-module.exports = { verifySaleorSignature };
+/** The Dashboard gives the configuration panel a user token signed by the same Saleor. */
+async function verifyDashboardToken({ saleorApiUrl, token, appId }) {
+  const { payload } = await jwtVerify(String(token || ''), getJwks(saleorApiUrl));
+  if (!payload.user_permissions?.includes('HANDLE_PAYMENTS')) throw new Error('missing HANDLE_PAYMENTS permission');
+  if (appId && payload.app !== appId) throw new Error('token of another app');
+}
+
+module.exports = { verifySaleorSignature, verifyDashboardToken };

@@ -1,0 +1,1 @@
+<a class="btn btn-primary" href="<?php echo $this->Html->safe($pay_url ?? ''); ?>"><?php $this->_('Renovaxpayments.pay'); ?></a>

@@ -6,7 +6,7 @@ Tested up to: 6.6
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 9.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -29,6 +29,7 @@ The customer chooses their preferred method on the RENOVAX-hosted checkout and t
 * Automatic order status updates: `paid`, `overpaid`, `partial`, `expired`.
 * Signed webhooks (HMAC-SHA256) with idempotency.
 * Refunds from the WooCommerce admin.
+* Classic checkout and Checkout block.
 * High-Performance Order Storage (HPOS) compatible.
 * Available in English, Spanish, French, Portuguese (BR), Russian and Arabic.
 
@@ -59,9 +60,19 @@ The order is marked as paid and a note is added with the overpaid amount for you
 The order is set to `on-hold` with a note flagging it for manual review.
 
 = Are refunds supported? =
-Yes. Refunds can be issued from the WooCommerce admin (full or partial); they call the RENOVAX refund API.
+Yes, from the WooCommerce admin. Partial refunds work only if the customer paid in the currency of the order; otherwise only the full amount can be refunded there.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: support for the Checkout block.
+* Fix: paying an order again after its invoice expired, or after its total changed, creates a new invoice.
+* Fix: an order is marked as paid only if the confirmed invoice covers its amount and currency; otherwise it is put on hold.
+* Fix: a payment of an earlier invoice of the order is no longer rejected.
+* Fix: an expired invoice no longer cancels orders on hold, orders with a newer invoice or orders using another method.
+* Fix: partial refunds are refused when the customer paid in another currency, and a refund rejected by the API is reported as an error.
+* Fix: payments are still recorded after the gateway is disabled.
+* Fix: translations that did not match the texts of the plugin.
 
 = 1.0.0 =
 * Initial release.

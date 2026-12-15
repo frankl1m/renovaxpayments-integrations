@@ -36,6 +36,13 @@ class SaleorClient {
     this.appToken     = appToken;
   }
 
+  /** Id of this app in Saleor. It also proves that the token belongs to that Saleor. */
+  async appId() {
+    const id = (await this._gql('{ app { id } }'))?.app?.id;
+    if (!id) throw new Error('The token does not belong to an app');
+    return id;
+  }
+
   async transactionEventReport(vars) {
     const data = await this._gql(TRANSACTION_EVENT_REPORT, vars);
     const report = data?.transactionEventReport;

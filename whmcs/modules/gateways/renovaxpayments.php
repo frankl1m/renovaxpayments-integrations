@@ -151,7 +151,7 @@ function _renovaxpayments_http_post($url, $payload, $token, $invoiceId)
 
     if ($httpStatus === 422) {
         $data = json_decode($body, true);
-        $apiMsg = is_array($data) && !empty($data['message']) ? $data['message'] : 'Unprocessable request.';
+        $apiMsg = is_array($data) && !empty($data['message'] ?? $data['error'] ?? '') ? ($data['message'] ?? $data['error']) : 'Unprocessable request.';
         return _renovaxpayments_error(
             'RENOVAX Payments rejected the request: ' . $apiMsg,
             ['http_status' => $httpStatus, 'invoiceid' => $invoiceId, 'body' => $body]
@@ -184,7 +184,10 @@ function _renovaxpayments_http_post($url, $payload, $token, $invoiceId)
 // ---------------------------------------------------------------------------
 function renovaxpayments_link($params)
 {
-    $client      = $params['clientdetails'] ?? [];
+    // WHMCS stores client data with HTML entities (O&#039;Brien).
+    $client      = array_map(function ($value) {
+        return is_string($value) ? html_entity_decode($value, ENT_QUOTES, 'UTF-8') : $value;
+    }, $params['clientdetails'] ?? []);
     $apiBase     = rtrim($params['api_base_url'] ?: 'https://payments.renovax.net', '/');
     $token       = trim($params['bearer_token'] ?? '');
     $ttl         = (int) (($params['invoice_ttl_minutes'] ?? '') ?: 15);
@@ -192,7 +195,7 @@ function renovaxpayments_link($params)
     $amount      = $params['amount'] ?? 0;
     $currency    = $params['currency'] ?? '';
     $returnUrl   = $params['returnurl'] ?? ($params['systemurl'] ?? '');
-    $clientEmail = $params['clientdetails']['email'] ?? '';
+    $clientEmail = $client['email'] ?? '';
 
     if ($token === '') {
         return _renovaxpayments_error(
@@ -242,16 +245,31 @@ function renovaxpayments_link($params)
         'country'       => $client['country'] ?? '',
     ]);
 
-    $result = _renovaxpayments_http_post($apiBase . '/api/v1/merchant/invoices', $payload, $token, $invoiceId);
-    if (is_string($result)) {
-        // Already-rendered error HTML.
-        return $result;
+    // The API always answers with the first invoice of a client_remote_id, even if it expired or the amount
+    // changed, so a new id is derived from it. WHMCS runs this on every view of the invoice: the derived ids
+    // are predictable, so the views share one payable invoice.
+    for ($try = 0; $try < 40; $try++) {
+        $result = _renovaxpayments_http_post($apiBase . '/api/v1/merchant/invoices', $payload, $token, $invoiceId);
+        if (is_string($result)) {
+            // Already-rendered error HTML.
+            return $result;
+        }
+        if (empty($result['id']) || empty($result['pay_url'])) {
+            return _renovaxpayments_error(
+                'RENOVAX Payments returned an incomplete response (missing pay_url). Please try again later.',
+                ['invoiceid' => $invoiceId, 'response' => $result]
+            );
+        }
+        if (_renovaxpayments_is_reusable($result, $payload)) {
+            break;
+        }
+        $payload['client_remote_id'] = $invoiceId . '-' . gmdate('Ymd')
+            . ($try === 0 ? '' : '-' . substr(hash('sha256', $result['id'] . '|' . $payload['amount']), 0, 16));
     }
-
-    if (empty($result['pay_url'])) {
+    if ($try === 40) {
         return _renovaxpayments_error(
-            'RENOVAX Payments returned an incomplete response (missing pay_url). Please try again later.',
-            ['invoiceid' => $invoiceId, 'response' => $result]
+            'RENOVAX Payments could not prepare the payment. Please try again later or contact support.',
+            ['invoiceid' => $invoiceId, 'reason' => 'too many expired invoices']
         );
     }
 
@@ -264,13 +282,29 @@ function renovaxpayments_link($params)
     }
 
     $payUrl = htmlspecialchars($result['pay_url'], ENT_QUOTES, 'UTF-8');
-    $label  = function_exists('Lang::trans')
+    $label  = is_callable(['Lang', 'trans'])
         ? \Lang::trans('invoicespaynow')
         : 'Pay Now';
 
     return '<a class="btn btn-success btn-lg" style="background-color:#198754;border-color:#198754;color:#fff;width:100%;" href="' . $payUrl . '">'
          . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . ' &middot; RENOVAX Payments'
          . '</a>';
+}
+
+/** Same rules as RenovaxPaymentsClient::isReusable() in the other integrations. */
+function _renovaxpayments_is_reusable(array $invoice, array $payload)
+{
+    $status = (string) ($invoice['status'] ?? 'pending');
+    $same   = abs((float) ($invoice['amount'] ?? $payload['amount']) - (float) $payload['amount']) < 0.005
+        && strtoupper($invoice['currency'] ?? $payload['currency']) === strtoupper($payload['currency']);
+    if ($status === 'pending') {
+        return $same && (empty($invoice['expires_at']) || strtotime($invoice['expires_at']) > time());
+    }
+    if ($status === 'confirmed') {
+        return $same; // already paid: its page says so, and a second charge is avoided
+    }
+
+    return in_array($status, ['partially_paid', 'authorized', 'under_review', 'receipt_review', 'held'], true);
 }
 
 /**
@@ -333,9 +367,33 @@ function renovaxpayments_refund($params)
     }
 
     $url     = $apiBase . '/api/v1/merchant/invoices/' . rawurlencode($invoiceId) . '/refund';
-    $payload = ['amount' => number_format((float) $amount, 2, '.', '')];
+    // The API refunds in the currency that was received (USDT, EUR...), which may not be the one of the
+    // invoice. A full refund sends no amount; a partial one is only possible if both currencies match.
+    $paid = \WHMCS\Database\Capsule::table('tblaccounts')
+        ->where('gateway', 'renovaxpayments')->where('transid', $invoiceId)->where('amountin', '>', 0)
+        ->first(['amountin', 'description']);
+    // Written by the callback: "received <amount> <currency> for <amount> <currency>".
+    preg_match('/received [\d.]+ (\S+) for ([\d.]+) (\S+?)\)/', $paid->description ?? '', $note);
+    $currency = strtoupper($params['currency'] ?? '');
+    $isFull   = $paid && (abs((float) $amount - (float) $paid->amountin) < 0.005
+        || ($note && $note[3] === $currency && abs((float) $amount - (float) $note[2]) < 0.005));
+
+    if (!$isFull && (!$note || $note[1] !== $currency)) {
+        return [
+            'status'  => 'declined',
+            'rawdata' => 'Partial refund not sent: the payment was received in ' . ($note[1] ?? 'an unknown currency')
+                . ' and the refund is in ' . $currency . '. Refund the full amount here, or do the partial refund'
+                . ' in the RENOVAX Payments dashboard.',
+            'transid' => $invoiceId,
+            'fees'    => 0,
+        ];
+    }
+    $payload = $isFull ? new stdClass() : ['amount' => number_format((float) $amount, 2, '.', '')];
 
     $result = _renovaxpayments_http_post($url, $payload, $token, $invoiceId);
+    if (is_array($result) && ($result['status'] ?? '') !== 'success') {
+        $result = 'RENOVAX Payments refund failed: ' . ($result['message'] ?? 'unknown error');
+    }
 
     if (is_string($result)) {
         return [

@@ -1,0 +1,19 @@
+{
+    "name": "renovax/lunar-payments",
+    "description": "RENOVAX Payments for Lunar: crypto, cards, PayPal, PIX and more.",
+    "type": "library",
+    "version": "1.0.0",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "ext-curl": "*",
+        "lunarphp/core": "^1.5"
+    },
+    "autoload": {
+        "psr-4": { "Renovax\\Lunar\\": "src/" },
+        "classmap": ["src/RenovaxPaymentsClient.php"]
+    },
+    "extra": {
+        "laravel": { "providers": ["Renovax\\Lunar\\RenovaxServiceProvider"] }
+    }
+}

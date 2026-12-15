@@ -1,0 +1,57 @@
+<Language Name="English" IsDefault="false" IsRightToLeft="false">
+	<LocaleResource Name="Plugins.FriendlyName.Smartstore.Renovax" AppendRootKey="false">
+		<Value>RENOVAX Payments</Value>
+	</LocaleResource>
+	<LocaleResource Name="Plugins.Description.Smartstore.Renovax" AppendRootKey="false">
+		<Value>Accept crypto, card, PayPal, PIX and more with RENOVAX Payments.</Value>
+	</LocaleResource>
+	<LocaleResource Name="Plugins.FriendlyName.Payments.Renovax" AppendRootKey="false">
+		<Value>Crypto, card, PayPal and more</Value>
+	</LocaleResource>
+	<LocaleResource Name="Plugins.Description.Payments.Renovax" AppendRootKey="false">
+		<Value>Pay with crypto, card, PayPal, PIX and more. You will be redirected to RENOVAX Payments.</Value>
+	</LocaleResource>
+	<LocaleResource Name="Plugins.Smartstore.Renovax" AppendRootKey="false">
+		<Children>
+			<LocaleResource Name="Instructions">
+				<Value>In RENOVAX Payments, edit your merchant, create an API token, copy the webhook secret and set the webhook URL shown below.</Value>
+			</LocaleResource>
+			<LocaleResource Name="PaymentError">
+				<Value>The payment could not be started. Your order is saved: try again from this page or contact us.</Value>
+			</LocaleResource>
+			<LocaleResource Name="NoPayment">
+				<Value>RENOVAX Payments has no payment for this order.</Value>
+			</LocaleResource>
+			<LocaleResource Name="OnlyFullRefund">
+				<Value>The customer paid in {0}: only a full refund is possible from here. Make this refund in the RENOVAX Payments panel.</Value>
+			</LocaleResource>
+			<LocaleResource Name="WebhookUrl">
+				<Value>Webhook URL</Value>
+			</LocaleResource>
+			<LocaleResource Name="BearerToken">
+				<Value>Bearer Token</Value>
+			</LocaleResource>
+			<LocaleResource Name="BearerToken.Hint">
+				<Value>Merchants &gt; Edit &gt; API Tokens. Leave it empty to keep the saved one.</Value>
+			</LocaleResource>
+			<LocaleResource Name="WebhookSecret">
+				<Value>Webhook Secret</Value>
+			</LocaleResource>
+			<LocaleResource Name="WebhookSecret.Hint">
+				<Value>Shown when you edit the merchant. Leave it empty to keep the saved one.</Value>
+			</LocaleResource>
+			<LocaleResource Name="InvoiceMinutes">
+				<Value>Minutes to pay</Value>
+			</LocaleResource>
+			<LocaleResource Name="InvoiceMinutes.Hint">
+				<Value>How long an invoice can be paid, from 1 to 1440. After that the customer can retry from the order page.</Value>
+			</LocaleResource>
+			<LocaleResource Name="ApiBaseUrl">
+				<Value>API URL</Value>
+			</LocaleResource>
+			<LocaleResource Name="ApiBaseUrl.Hint">
+				<Value>Leave the default value.</Value>
+			</LocaleResource>
+		</Children>
+	</LocaleResource>
+</Language>

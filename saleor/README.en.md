@@ -21,7 +21,7 @@ etc.) and the transaction closes automatically in Saleor.
 - **6 languages**: the checkout locale (`en`, `es`, `fr`, `pt`, `ru`,
   `ar`) is forwarded to RENOVAX Payments so the hosted checkout matches the
   customer's language.
-- Refund from the dashboard. Cancel voids an authorization in authorized or under_review. A pending payment link remains payable until expiry.
+- Refund from the dashboard. Cancel voids an authorization in authorized or under_review. A pending payment link remains payable until expiry. A partial refund is only possible if the customer paid in the order currency.
 - **Pluggable APL**: `file` for dev, `redis` for production (shares the
   project Redis with prefixes `saleor:apl:*` / `saleor:cfg:*`).
 - **1-click deploy**: `Dockerfile`, `render.yaml`, `railway.json`.
@@ -214,6 +214,7 @@ Covers:
 | `401 invalid_signature` Saleor | WAF rewrites the body, or JWKS not reachable from the server |
 | `401 invalid_signature` RENOVAX Payments | Webhook secret in the panel does not match the one in RENOVAX Payments |
 | `unknown_tenant` in logs | `metadata.saleor_api_url` missing on the invoice — make sure the App is the one creating it |
+| `unauthorized` in the panel | Open it from the Dashboard with a user who has `HANDLE_PAYMENTS`, or reinstall the App |
 | `token_verification_failed` on save | Expired bearer or wrong `renovaxApiBase` |
 | Gateway not visible at checkout | `HANDLE_PAYMENTS` permission not granted at install time |
 

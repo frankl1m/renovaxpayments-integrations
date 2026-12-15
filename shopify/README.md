@@ -127,7 +127,11 @@ Listo.
 | `invoice.paid` | `orderMarkAsPaid` + nota con bruto/neto/comisión/tx |
 | `invoice.overpaid` | `orderMarkAsPaid` + nota destacada |
 | `invoice.partial` | Solo nota — revisión manual |
-| `invoice.expired` | `orderCancel` (con restock) |
+| `invoice.expired` | `orderCancel` (con restock), solo si es la última factura del pedido y no hubo pago parcial |
+| Pago de otro importe o moneda, o pedido ya cancelado | Solo nota — revisión manual |
+
+Las notas se añaden a la nota del pedido sin borrar la que ya tuviera.
+Los reembolsos se hacen desde el panel de RENOVAX Payments.
 
 ---
 

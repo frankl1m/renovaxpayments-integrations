@@ -35,7 +35,7 @@ Sin dependencias Composer externas. Compatible con Magento 2.4.x / Adobe Commerc
 | Requisito | Detalle |
 | --- | --- |
 | Magento | 2.4.x / Adobe Commerce 2.4.x |
-| PHP | 7.4+ (8.1+ recomendado) |
+| PHP | 8.1+ |
 | HTTPS | Obligatorio — RENOVAX Payments solo entrega webhooks a URLs `https://` |
 | Salida HTTPS | TCP 443 abierto hacia `payments.renovax.net` |
 | Cuenta RENOVAX Payments | Merchant activo en [payments.renovax.net](https://payments.renovax.net) |
@@ -103,7 +103,8 @@ Listo.
 2. Magento crea la orden en `pending_payment` y redirige a
    `/renovax/redirect`.
 3. El controller llama a `POST {api}/api/v1/merchant/invoices` enviando el
-   `increment_id` como `client_remote_id` (idempotente).
+   `increment_id` como `client_remote_id` (idempotente). Si esa factura ya expiró
+   o el total del pedido cambió, crea una nueva.
 4. Cliente es redirigido al `pay_url` y elige Crypto / Stripe / PayPal en
    el checkout hospedado de RENOVAX Payments.
 5. Cuando el pago se confirma, RENOVAX Payments envía webhook firmado a
@@ -116,9 +117,12 @@ Listo.
 | `invoice.paid` | Crea `Order\Invoice` (CAPTURE_OFFLINE) + estado `processing` |
 | `invoice.overpaid` | Igual + nota destacada |
 | `invoice.partial` | Pasa a `holded` con nota |
-| `invoice.expired` | `cancel()` (si no había invoice) |
+| `invoice.expired` | `cancel()`, solo si es la factura vigente del pedido y no hubo pago parcial |
+| Pago de otro importe o moneda, o pedido ya cancelado | Nota para revisión manual; no se factura |
 
 Refunds: desde **Sales → Orders → View → Credit Memo** (totales o parciales).
+Un reembolso parcial solo es posible si el cliente pagó en la moneda del pedido;
+si pagó en otra (por ejemplo USDT), hazlo desde el panel de RENOVAX Payments.
 
 ---
 

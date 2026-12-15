@@ -3,6 +3,22 @@
  * Mirrors the auth/error pattern of the WooCommerce and Dhru integrations.
  */
 
+const { createHash } = require('node:crypto');
+
+function isReusable(invoice, payload) {
+  const same = Math.abs(invoice.amount - payload.amount) < 0.005
+    && String(invoice.currency).toUpperCase() === String(payload.currency).toUpperCase();
+  if (invoice.status === 'pending') return same && !(Date.parse(invoice.expires_at) <= Date.now());
+  if (invoice.status === 'confirmed') return same; // already paid: its page says so, and a second charge is avoided
+  return ['partially_paid', 'authorized', 'under_review', 'receipt_review', 'held'].includes(invoice.status);
+}
+
+/** Whether the paid invoice covers the amount: the order may have changed after the invoice was created. */
+function covers(event, amount, currency) {
+  return String(event.invoice_currency).toUpperCase() === String(currency).toUpperCase()
+    && Number(event.invoice_amount) > Number(amount) - 0.005;
+}
+
 class RenovaxClient {
   constructor({ apiBase, token }) {
     this.apiBase = (apiBase || 'https://payments.renovax.net').replace(/\/+$/, '');
@@ -11,6 +27,22 @@ class RenovaxClient {
 
   async createInvoice(payload) {
     return this._request('POST', '/api/v1/merchant/invoices', payload);
+  }
+
+  /**
+   * Invoice the customer can pay now. The API always answers with the first invoice of a client_remote_id,
+   * even if it expired or has another amount, so a new id is derived from it: a repeated call gets the same one.
+   */
+  async payableInvoice(payload) {
+    const base = payload.client_remote_id;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const invoice = await this.createInvoice(payload);
+      if (!invoice?.id || !invoice.pay_url) throw new RenovaxError('renovax_http', 'Incomplete response', 200, invoice);
+      if (isReusable(invoice, payload)) return invoice;
+      const suffix = attempt && '-' + createHash('sha256').update(`${invoice.id}|${payload.amount}`).digest('hex').slice(0, 16);
+      payload = { ...payload, client_remote_id: `${base}-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}${suffix || ''}` };
+    }
+    throw new RenovaxError('renovax_http', `Too many expired invoices for ${base}`, 200, null);
   }
 
   async getInvoice(id) {
@@ -67,4 +99,4 @@ class RenovaxError extends Error {
   }
 }
 
-module.exports = { RenovaxClient, RenovaxError };
+module.exports = { RenovaxClient, RenovaxError, covers };

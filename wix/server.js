@@ -16,11 +16,13 @@
 
 require('dotenv').config();
 const crypto   = require('node:crypto');
+const path     = require('node:path');
 const express  = require('express');
 const { RenovaxClient } = require('./lib/renovax');
 const { submitWixEvent } = require('./lib/submit-event');
 const { verifyWixJws }  = require('./lib/wix-jws');
 const { buyerFields }   = require('./lib/buyer');
+const { JsonStore }     = require('./lib/store');
 
 const {
   RENOVAX_API_BASE,
@@ -30,9 +32,11 @@ const {
   WIX_PUBLIC_KEY,
   PORT = 3000,
   INVOICE_TTL_MINUTES = '15',
+  DATA_FILE = path.join(__dirname, '.data.json'),
 } = process.env;
 
 const renovax = new RenovaxClient({ apiBase: RENOVAX_API_BASE, token: RENOVAX_BEARER_TOKEN });
+const store   = new JsonStore(DATA_FILE); // currency received per invoice, and refunds already made
 const app     = express();
 
 app.use('/v1', express.text({ type: '*/*', limit: '1mb' }));
@@ -155,6 +159,20 @@ app.post('/v1/create-transaction', async (req, res) => {
  * POST /v1/refund-transaction
  * Wix issues a refund for a previously confirmed transaction.
  */
+const refundsInProgress = new Map();
+
+/** Wix repeats a refund request it got no answer for: the same wixRefundId must not refund twice. */
+function refundOnce(wixRefundId, refund) {
+  const done = store.get(`refund:${wixRefundId}`);
+  if (done) return done;
+  if (!refundsInProgress.has(wixRefundId)) {
+    refundsInProgress.set(wixRefundId, refund()
+      .then((id) => { store.set(`refund:${wixRefundId}`, id); return id; })
+      .finally(() => refundsInProgress.delete(wixRefundId)));
+  }
+  return refundsInProgress.get(wixRefundId);
+}
+
 app.post('/v1/refund-transaction', async (req, res) => {
   const data = decodeWix(req, res);
   if (!data) return;
@@ -164,12 +182,20 @@ app.post('/v1/refund-transaction', async (req, res) => {
   const amountMinor = data.refundAmount ?? data.refund?.amount;
 
   try {
-    const invoice = await renovax.getInvoice(invoiceId);
-    const refund = await renovax.refundInvoice(invoiceId, {
-      amount: fromMinor(amountMinor, invoice.currency),
-      reason: data.refund?.reason || 'Wix refund',
+    const pluginRefundId = await refundOnce(wixRefundId, async () => {
+      const invoice = await renovax.getInvoice(invoiceId);
+      // The API expects the amount in the currency received: send none when everything is refunded.
+      let amount = fromMinor(amountMinor, invoice.currency);
+      if (Number(amount) > Number(invoice.amount) - 0.005) {
+        amount = undefined;
+      } else if (store.get(`received:${invoiceId}`) !== invoice.currency) {
+        throw new Error('A partial refund is only possible when the payment was received in the order currency. Refund it from the RENOVAX Payments dashboard.');
+      }
+      const refund = await renovax.refundInvoice(invoiceId, { amount, reason: data.refund?.reason || 'Wix refund' });
+      if (refund?.status !== 'success') throw new Error(refund?.message || 'RENOVAX Payments refund failed');
+      return refund.provider_refund_id || `${invoiceId}:${wixRefundId}`;
     });
-    return res.json({ pluginRefundId: refund.provider_refund_id || `${invoiceId}:${wixRefundId}` });
+    return res.json({ pluginRefundId });
   } catch (err) {
     console.error('[renovax] refund failed', err);
     return res.json({
@@ -188,23 +214,23 @@ app.post('/v1/refund-transaction', async (req, res) => {
  * captured in metadata.wix_transaction_id).
  *
  */
-app.post('/webhooks/renovax', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
+app.post('/webhooks/renovax', express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
   if (!RENOVAX_WEBHOOK_SECRET) {
     return res.status(500).json({ ok: false, error: 'webhook_secret_not_configured' });
   }
-  const headerSig = req.get('X-Renovax-Signature') || '';
-  const provided  = headerSig.replace(/^sha256=/, '');
-  const expected  = crypto.createHmac('sha256', RENOVAX_WEBHOOK_SECRET).update(req.body).digest('hex');
-  if (!provided || provided.length !== expected.length ||
-      !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(provided))) {
+  // Without a body express leaves an object here, which the HMAC functions reject with an exception.
+  const rawBody   = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const provided  = Buffer.from((req.get('X-Renovax-Signature') || '').replace(/^sha256=/, ''));
+  const expected  = Buffer.from(crypto.createHmac('sha256', RENOVAX_WEBHOOK_SECRET).update(rawBody).digest('hex'));
+  if (provided.length !== expected.length || !crypto.timingSafeEqual(expected, provided)) {
     return res.status(401).json({ ok: false, error: 'invalid_signature' });
   }
 
   let event;
-  try { event = JSON.parse(req.body.toString('utf8')); }
+  try { event = JSON.parse(rawBody.toString('utf8')); }
   catch { return res.status(400).json({ ok: false, error: 'invalid_json' }); }
 
-  const eventType = req.get('X-Renovax-Event-Type') || event.event_type;
+  const eventType = event.event_type;
   const wixTxId   = event.metadata?.wix_transaction_id;
   if (!wixTxId) return res.json({ ok: true, ignored: 'unrelated_invoice' });
 
@@ -218,6 +244,7 @@ app.post('/webhooks/renovax', express.raw({ type: 'application/json', limit: '1m
     return res.json({ ok: true, ignored: eventType });
   }
   try {
+    if (event.status === 'confirmed') store.set(`received:${event.invoice_id}`, event.currency);
     await submitWixEvent({ transaction });
     return res.json({ ok: true });
   } catch (error) {
@@ -226,6 +253,10 @@ app.post('/webhooks/renovax', express.raw({ type: 'application/json', limit: '1m
   }
 });
 
-app.listen(Number(PORT), () => {
-  console.log(`RENOVAX Payments Wix SPI listening on :${PORT}`);
-});
+if (require.main === module) {
+  app.listen(Number(PORT), () => {
+    console.log(`RENOVAX Payments Wix SPI listening on :${PORT}`);
+  });
+}
+
+module.exports = { app };

@@ -1,0 +1,74 @@
+@model ConfigurationModel
+
+@{
+    Layout = "_ConfigureProvider";
+}
+
+@await Component.InvokeAsync("StoreScope")
+
+<widget target-zone="admin_button_toolbar_before">
+    <button id="SaveConfigButton" type="submit" name="save" class="btn btn-primary" value="save">
+        <icon name="check" />
+        <span>@T("Admin.Common.Save")</span>
+    </button>
+</widget>
+
+<div class="alert alert-info">@T("Plugins.Smartstore.Renovax.Instructions")</div>
+
+<form asp-action="Configure">
+    <div asp-validation-summary="All"></div>
+    <div class="adminContent">
+        <div class="adminRow">
+            <div class="adminTitle">
+                <smart-label asp-for="WebhookUrl" />
+            </div>
+            <div class="adminData wide">
+                <div class="input-group">
+                    <input asp-for="WebhookUrl" readonly />
+                    <div class="input-group-append">
+                        <button type="button" class="btn btn-light btn-icon btn-clipboard" data-copy-from="#@(Html.IdFor(x => x.WebhookUrl))">
+                            <icon name="clipboard" />
+                        </button>
+                    </div>
+                </div>
+                <span asp-validation-for="WebhookUrl"></span>
+            </div>
+        </div>
+        <div class="adminRow">
+            <div class="adminTitle">
+                <smart-label asp-for="BearerToken" />
+            </div>
+            <div class="adminData wide">
+                <setting-editor asp-for="BearerToken"></setting-editor>
+                <span asp-validation-for="BearerToken"></span>
+            </div>
+        </div>
+        <div class="adminRow">
+            <div class="adminTitle">
+                <smart-label asp-for="WebhookSecret" />
+            </div>
+            <div class="adminData wide">
+                <setting-editor asp-for="WebhookSecret"></setting-editor>
+                <span asp-validation-for="WebhookSecret"></span>
+            </div>
+        </div>
+        <div class="adminRow">
+            <div class="adminTitle">
+                <smart-label asp-for="InvoiceMinutes" />
+            </div>
+            <div class="adminData wide">
+                <setting-editor asp-for="InvoiceMinutes"></setting-editor>
+                <span asp-validation-for="InvoiceMinutes"></span>
+            </div>
+        </div>
+        <div class="adminRow">
+            <div class="adminTitle">
+                <smart-label asp-for="ApiBaseUrl" />
+            </div>
+            <div class="adminData wide">
+                <setting-editor asp-for="ApiBaseUrl"></setting-editor>
+                <span asp-validation-for="ApiBaseUrl"></span>
+            </div>
+        </div>
+    </div>
+</form>

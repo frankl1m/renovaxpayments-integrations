@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html dir="{{ direction }}" lang="{{ lang }}">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="robots" content="noindex, nofollow"/>
+  <title>{{ heading }} · {{ store }}</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; color: #222; background: #f5f5f7; margin: 0; padding: 24px 16px; }
+    main { max-width: 640px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px; }
+    h1 { font-size: 1.3rem; margin: 0 0 16px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: start; padding: 10px 0; border-bottom: 1px solid #e5e5ea; font-weight: 400; vertical-align: top; overflow-wrap: anywhere; }
+    td { text-align: end; padding-inline-start: 16px; white-space: nowrap; }
+    tr:last-child th, tr:last-child td { font-weight: 700; border: 0; }
+    small { color: #666; display: block; }
+  </style>
+</head>
+<body>
+<main>
+  <p>{{ store }}</p>
+  <h1>{{ heading }}</h1>
+  <table>
+    {% for product in products %}
+      <tr>
+        <th scope="row">{{ product.quantity }} × {{ product.name }}{% for option in product.options %}<small>{{ option }}</small>{% endfor %}</th>
+        <td>{{ product.total }}</td>
+      </tr>
+    {% endfor %}
+    {% for total in totals %}
+      <tr>
+        <th scope="row">{{ total.title }}</th>
+        <td>{{ total.text }}</td>
+      </tr>
+    {% endfor %}
+  </table>
+</main>
+</body>
+</html>

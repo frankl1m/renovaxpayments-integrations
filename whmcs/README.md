@@ -100,14 +100,23 @@ Listo.
 
 | `event_type` RENOVAX Payments | Acción WHMCS |
 | --- | --- |
-| `invoice.paid` | `addInvoicePayment(invoiceid, eventId, amount_received_fiat, fee, 'renovaxpayments')` |
+| `invoice.paid` | `addInvoicePayment(invoiceid, invoice_id, invoice_amount, fee, 'renovaxpayments')` |
 | `invoice.overpaid` | Igual + nota destacada en el log |
-| `invoice.partial` | Solo `logTransaction` (revisión manual) |
+| `invoice.partial` / `invoice.partial_settled` | Solo `logTransaction` (revisión manual) |
 | `invoice.expired` | Solo `logTransaction` (WHMCS gestiona el timeout por su cuenta) |
 
 **Refunds**: desde **Billing → Transactions → (transacción) → Refund**,
 WHMCS llama a `renovaxpayments_refund()` que llama a
-`POST /api/v1/merchant/invoices/{id}/refund` en RENOVAX Payments.
+`POST /api/v1/merchant/invoices/{id}/refund` en RENOVAX Payments. El reembolso total
+siempre se envía. El parcial solo si el pago se recibió en la moneda de la factura; si no
+(por ejemplo, USDT), WHMCS lo rechaza y hay que hacerlo en el panel de RENOVAX Payments.
+En los pagos acreditados antes de esta versión solo se puede el total.
+
+WHMCS crea o recupera el cobro **cada vez que se abre la factura**. Si el anterior venció
+o el importe cambió, se crea uno nuevo; si sigue vigente, se reutiliza.
+
+El callback solo acredita si la moneda coincide con la del cliente. Si usas **Convert To For
+Processing**, convierte el importe con el cambio de WHMCS.
 
 ---
 
@@ -193,7 +202,9 @@ Asegúrate de:
 | La invoice WHMCS nunca pasa a `Paid` | La URL del webhook no está registrada en RENOVAX Payments, o el callback no es público |
 | `RENOVAX Payments authentication failed` al pagar | `Bearer Token` incorrecto o caducado |
 | Cliente ve `RENOVAX Payments returned an incomplete response` | El merchant no tiene métodos de pago activos en RENOVAX Payments |
-| Refund declinado | El `transid` guardado no es un invoice UUID RENOVAX Payments válido (revisa que `addInvoicePayment` recibió el `invoice_id` correcto) |
+| `Currency mismatch` en Gateway Log | El cobro está en otra moneda que la del cliente: acredítalo a mano |
+| `Ignored (another WHMCS installation)` | El cobro se creó en otro WHMCS que usa el mismo merchant |
+| Refund declinado | Es parcial y el pago se recibió en otra moneda, o el `transid` guardado no es un invoice UUID RENOVAX Payments válido (revisa que `addInvoicePayment` recibió el `invoice_id` correcto) |
 
 Activa **Debug log** en la configuración del gateway. Los eventos quedan en
 **Utilities → Logs → Gateway Log** filtrados por `renovaxpayments`.

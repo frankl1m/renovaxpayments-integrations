@@ -21,7 +21,8 @@ Interface) so any **Wix eCommerce / Wix Stores** site can charge through
 | `package.json` | Dependencies (`express`, `dotenv`) |
 | `.env.example` | Configuration template |
 
-No database. Stateless. Deployable on any Node 18+.
+No database. It keeps the received currency and the refunds in a file
+(`DATA_FILE`, `.data.json` by default): put it on a persistent disk. Node 18+.
 
 > **Deployment model**: this service is **single-tenant** — one instance
 > per RENOVAX Payments merchant. To list it as a public app on the Wix App Market
@@ -126,7 +127,9 @@ Done.
 
 Refunds: when the merchant issues a refund from the Wix admin, Wix calls
 `POST /v1/refund-transaction` and the SPI calls
-`POST /api/v1/merchant/invoices/{id}/refund` on RENOVAX Payments.
+`POST /api/v1/merchant/invoices/{id}/refund` on RENOVAX Payments. A partial
+refund is only possible if the customer paid in the order currency; otherwise
+use the RENOVAX Payments dashboard.
 
 Configure both WIX_APP_ID and WIX_APP_SECRET and obtain CASHIER.GET_ACCESS from Wix. On each final payment, the connector obtains a fresh token and sends the transaction references to Wix Submit Event. A delivery failure returns HTTP 503.
 

@@ -39,7 +39,7 @@ describe('verifyHmac', () => {
 
 it('retries a rejected report and acknowledges the event after Saleor accepts it', async () => {
   const { handleRenovaxWebhook } = require('../webhooks/renovax-callback.js');
-  const body = Buffer.from(JSON.stringify({ invoice_id: 'inv', invoice_amount: '10',
+  const body = Buffer.from(JSON.stringify({ event_type: 'invoice.paid', status: 'confirmed', invoice_id: 'inv', invoice_amount: '10',
     metadata: { saleor_api_url: 'https://store.test/graphql', saleor_transaction_id: 'saleor-id' } }));
   const headers = {
     'X-Renovax-Signature': crypto.createHmac('sha256', 'secret').update(body).digest('hex'),
@@ -48,14 +48,14 @@ it('retries a rejected report and acknowledges the event after Saleor accepts it
   const req = { body, get: (key) => headers[key] };
   const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
   const stores = { apl: { get: async () => ({ token: 'fake' }) },
-    configStore: { get: async () => ({ renovaxWebhookSecret: 'secret' }) } };
+    configStore: { get: async () => ({ renovaxWebhookSecret: 'secret' }), set: async () => {} } };
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json({ data: { transactionEventReport: { errors: [{ message: 'Unavailable' }] } } }))
     .mockResolvedValueOnce(Response.json({ data: { transactionEventReport: { errors: [] } } }));
   vi.stubGlobal('fetch', fetch);
   try {
     await handleRenovaxWebhook(req, res, stores);
-    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.status).toHaveBeenCalledWith(503);
     expect(isDuplicate('retry-case')).toBe(false);
     await handleRenovaxWebhook(req, res, stores);
     await handleRenovaxWebhook(req, res, stores);

@@ -1,0 +1,19 @@
+<?php foreach (['api_base_url', 'bearer_token', 'webhook_secret'] as $field) { ?>
+<div class="mb-3">
+    <?php
+    $this->Form->label($this->_('Renovaxpayments.meta.' . $field, true), $field, ['class' => 'form-label']);
+    $this->Form->fieldText(
+        $field,
+        $meta[$field] ?? ($field === 'api_base_url' ? 'https://payments.renovax.net' : null),
+        ['id' => $field, 'class' => 'form-control', 'autocomplete' => 'off']
+    );
+    ?>
+</div>
+<?php } ?>
+<div class="title_row">
+    <h3><?php $this->_('Renovaxpayments.webhook'); ?></h3>
+</div>
+<div class="pad">
+    <p><?php $this->_('Renovaxpayments.webhook_note'); ?></p>
+    <code><?php echo $this->Html->safe($webhook_url ?? ''); ?></code>
+</div>

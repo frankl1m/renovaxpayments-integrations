@@ -21,7 +21,7 @@ Pago, etc.) y la transacción se cierra automáticamente en Saleor.
 - **6 idiomas**: el locale del checkout (`en`, `es`, `fr`, `pt`, `ru`,
   `ar`) se envía a RENOVAX Payments para que el hosted checkout salga en el
   idioma del cliente.
-- Reembolsa desde el panel. Cancelar anula una autorización en authorized o under_review. Un enlace pendiente sigue vigente hasta su vencimiento.
+- Reembolsa desde el panel. Cancelar anula una autorización en authorized o under_review. Un enlace pendiente sigue vigente hasta su vencimiento. Un reembolso parcial solo es posible si el cliente pagó en la moneda del pedido.
 - **APL pluggable**: `file` para dev, `redis` para producción
   (comparte el Redis del proyecto, prefijos `saleor:apl:*` /
   `saleor:cfg:*`).
@@ -214,6 +214,7 @@ Cubre:
 | `401 invalid_signature` Saleor | WAF reescribe el body, o JWKS no accesible desde el servidor |
 | `401 invalid_signature` RENOVAX Payments | `webhook secret` configurado en el panel no coincide con el de RENOVAX Payments |
 | `unknown_tenant` en logs | `metadata.saleor_api_url` falta en la invoice — revisa que la App haya sido la que la creó |
+| `unauthorized` en el panel | Ábrelo desde el Dashboard con un usuario que tenga `HANDLE_PAYMENTS`, o reinstala la App |
 | `token_verification_failed` al guardar config | Bearer caducado o URL `renovaxApiBase` errónea |
 | Gateway no aparece en checkout | Permiso `HANDLE_PAYMENTS` no concedido al instalar la App |
 

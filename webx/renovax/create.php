@@ -65,8 +65,7 @@ if ((int) $stmt->fetchColumn() >= (int) $cfg['limits']['pending_per_user']) {
 }
 
 // 6) Create the RENOVAX Payments invoice.
-$ts        = time();
-$remoteId  = sprintf('webx-%d-%d', $webxUser['id'], $ts);
+$remoteId  = sprintf('webx-%d-%s', $webxUser['id'], bin2hex(random_bytes(8)));
 $publicUrl = rtrim($cfg['site']['public_url'], '/');
 
 $result = rx_renovax()->createInvoice([

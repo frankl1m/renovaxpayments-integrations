@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="plugin" version="3.9" method="upgrade" group="hikashoppayment">
+	<name>plg_hikashoppayment_renovaxpayments</name>
+	<creationDate>December 2026</creationDate>
+	<version>1.0.0</version>
+	<author>RENOVAX Payments</author>
+	<authorUrl>https://payments.renovax.net</authorUrl>
+	<copyright>(C) 2026 RENOVAX Payments</copyright>
+	<license>GNU/GPLv2 or later https://www.gnu.org/licenses/gpl-2.0.html</license>
+	<description>PLG_HIKASHOPPAYMENT_RENOVAXPAYMENTS_DESCRIPTION</description>
+	<files>
+		<filename plugin="renovaxpayments">renovaxpayments.php</filename>
+		<filename>renovaxpayments_end.php</filename>
+		<filename>index.html</filename>
+		<folder>lib</folder>
+		<folder>language</folder>
+	</files>
+	<config>
+		<fields name="params" addfieldpath="/components/com_hikashop/fields">
+			<fieldset name="basic">
+				<field id="pluginoptions" name="pluginoptions" type="pluginoptions" label="hikashop" description="HikaShop options" />
+			</fieldset>
+		</fields>
+	</config>
+</extension>

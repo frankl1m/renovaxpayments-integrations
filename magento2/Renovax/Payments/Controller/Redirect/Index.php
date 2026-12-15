@@ -47,7 +47,7 @@ class Index implements HttpGetActionInterface
             $ttl      = (int) ($this->scopeConfig->getValue('payment/renovax/invoice_ttl_minutes') ?: 15);
 
             $client   = new Client($apiBase, $token);
-            $invoice  = $client->createInvoice([
+            $invoice  = $client->payableInvoice([
                 'amount'             => number_format((float) $order->getGrandTotal(), 2, '.', ''),
                 'currency'           => $order->getOrderCurrencyCode(),
                 'client_remote_id'   => (string) $order->getIncrementId(),

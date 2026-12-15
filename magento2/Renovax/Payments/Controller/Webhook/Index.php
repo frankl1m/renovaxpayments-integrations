@@ -16,6 +16,7 @@ use Magento\Sales\Model\Order;
 use Magento\Sales\Model\ResourceModel\Order\CollectionFactory as OrderCollectionFactory;
 use Magento\Sales\Model\Service\InvoiceService;
 use Magento\Framework\DB\Transaction;
+use Renovax\Payments\Model\Api\Client;
 
 /**
  * Receives signed webhooks from RENOVAX Payments and updates the matching order.
@@ -76,7 +77,8 @@ class Index implements HttpPostActionInterface, CsrfAwareActionInterface
         }
 
         $eventId = (string) $this->request->getHeader('X-Renovax-Event-Id');
-        $lock = 'renovax_' . md5((string) ($event['invoice_id'] ?? $eventId));
+        // One lock per order: an order may have several invoices.
+        $lock = 'renovax_' . md5((string) ($event['metadata']['magento_order_increment'] ?? $event['invoice_id'] ?? $eventId));
         if (!$this->locks->lock($lock, 5)) {
             return $result->setHttpResponseCode(503)->setData(['error' => 'invoice_busy']);
         }
@@ -96,7 +98,7 @@ class Index implements HttpPostActionInterface, CsrfAwareActionInterface
             }
         }
 
-        $eventType = (string) ($this->request->getHeader('X-Renovax-Event-Type') ?: ($event['event_type'] ?? ''));
+        $eventType = (string) ($event['event_type'] ?? '');
         $invoiceId = (string) ($event['invoice_id'] ?? '');
         $order     = $this->findOrder($event, $invoiceId);
 
@@ -108,22 +110,23 @@ class Index implements HttpPostActionInterface, CsrfAwareActionInterface
             switch ($eventType) {
                 case 'invoice.paid':
                 case 'invoice.overpaid':
+                    if (($event['status'] ?? '') !== 'confirmed') {
+                        return $result->setData(['ok' => true, 'ignored' => $eventType]);
+                    }
                     $this->markPaid($order, $event, $eventType === 'invoice.overpaid');
                     break;
                 case 'invoice.partial':
                 case 'invoice.partial_settled':
                     if ($order->hasInvoices() || $order->isCanceled()) break;
-                    if ($order->canHold()) {
-                        $order->hold();
-                        $order->getPayment()->setAdditionalInformation('renovax_partial_hold', true);
-                    }
+                    $this->holdForReview($order);
                     $order->addCommentToStatusHistory(
                         __('RENOVAX Payments partial payment received (%1). Manual review required.', $event['amount_received_fiat'] ?? '')->render()
                     );
                     $this->orderRepository->save($order);
                     break;
                 case 'invoice.expired':
-                    if (!$order->isCanceled() && !$order->hasInvoices()) {
+                    // An expired old invoice must not cancel an order that has a newer one or a partial payment.
+                    if ($order->canCancel() && (string) $order->getData('renovax_invoice_id') === $invoiceId) {
                         $order->cancel();
                         $order->addCommentToStatusHistory(__('RENOVAX Payments invoice expired without payment.')->render());
                         $this->orderRepository->save($order);
@@ -134,7 +137,7 @@ class Index implements HttpPostActionInterface, CsrfAwareActionInterface
             }
         } catch (\Throwable $e) {
             $this->logger->error('[renovax] webhook failure: ' . $e->getMessage());
-            return $result->setHttpResponseCode(500)->setData(['ok' => false, 'error' => 'internal']);
+            return $result->setHttpResponseCode(503)->setData(['ok' => false, 'error' => 'internal']);
         }
 
         if ($eventId !== '') {
@@ -165,10 +168,34 @@ class Index implements HttpPostActionInterface, CsrfAwareActionInterface
         return null;
     }
 
+    private function holdForReview(Order $order): void
+    {
+        if ($order->canHold()) {
+            $order->hold();
+            $order->getPayment()->setAdditionalInformation('renovax_partial_hold', true);
+        }
+    }
+
     private function markPaid(Order $order, array $event, bool $overpaid): void
     {
+        $paidInvoice = (string) ($event['invoice_id'] ?? '');
         if ($order->hasInvoices() || $order->getState() === Order::STATE_COMPLETE) {
-            $order->addCommentToStatusHistory(__('RENOVAX Payments webhook received but order is already paid — no action.')->render());
+            $order->addCommentToStatusHistory(
+                __('RENOVAX Payments webhook received but order is already paid — no action.')->render() . ' (' . $paidInvoice . ')'
+            );
+            $this->orderRepository->save($order);
+            return;
+        }
+
+        $covers = Client::covers($event, (float) $order->getGrandTotal(), (string) $order->getOrderCurrencyCode());
+        if (!$covers || $order->isCanceled()) {
+            if (!$covers) {
+                $this->holdForReview($order);
+            }
+            $order->addCommentToStatusHistory(__(
+                'RENOVAX Payments invoice %1 was paid (%2 %3) but the order was canceled or its total changed. Manual review required.',
+                $paidInvoice, $event['invoice_amount'] ?? '', $event['invoice_currency'] ?? ''
+            )->render());
             $this->orderRepository->save($order);
             return;
         }
@@ -180,6 +207,9 @@ class Index implements HttpPostActionInterface, CsrfAwareActionInterface
         if (!$order->canInvoice()) {
             throw new \RuntimeException('Order is not ready to invoice');
         }
+        // Refunds need the invoice that was paid, which may not be the latest one, and its currency.
+        $order->setData('renovax_invoice_id', $paidInvoice);
+        $order->getPayment()->setAdditionalInformation('renovax_received_currency', (string) ($event['currency'] ?? ''));
 
         $invoice = $this->invoiceService->prepareInvoice($order);
         $invoice->setRequestedCaptureCase(\Magento\Sales\Model\Order\Invoice::CAPTURE_OFFLINE);

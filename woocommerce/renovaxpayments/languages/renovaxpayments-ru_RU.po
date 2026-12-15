@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: RENOVAX Payments for WooCommerce 1.0.0\n"
+"Project-Id-Version: RENOVAX Payments for WooCommerce 1.1.0\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -36,8 +36,8 @@ msgstr "RENOVAX Payments"
 msgid "Multi-platform payment gateway: Crypto (USDT, USDC, EURC, DAI on multiple chains), Stripe (cards), PayPal and more — single hosted checkout."
 msgstr "Мультиплатформенный платёжный шлюз: Крипто (USDT, USDC, EURC, DAI в нескольких сетях), Stripe (карты), PayPal и другие — единое размещённое оформление заказа."
 
-msgid "Pay with crypto, card or PayPal via RENOVAX. You will be redirected to a secure checkout."
-msgstr "Оплатите криптовалютой, картой или PayPal через RENOVAX. Вы будете перенаправлены на защищённую страницу оплаты."
+msgid "Pay with crypto, card or PayPal via RENOVAX Payments. You will be redirected to a secure checkout."
+msgstr "Оплатите криптовалютой, картой или PayPal через RENOVAX Payments. Вы будете перенаправлены на защищённую страницу оплаты."
 
 msgid "Enable/Disable"
 msgstr "Включить/Отключить"
@@ -66,20 +66,20 @@ msgstr "В рабочей среде оставьте значение по ум
 msgid "Bearer Token"
 msgstr "Bearer Token"
 
-msgid "Merchant token in RENOVAX. Generate it at: Merchants → Edit → API Tokens → Create. Shown only once — copy and paste here without spaces."
-msgstr "Токен продавца в RENOVAX. Создайте его: Продавцы → Изменить → API Tokens → Создать. Показывается только один раз — скопируйте и вставьте сюда без пробелов."
+msgid "Merchant token in RENOVAX Payments. Generate it at: Merchants → Edit → API Tokens → Create. Shown only once — copy and paste here without spaces."
+msgstr "Токен продавца в RENOVAX Payments. Создайте его: Продавцы → Изменить → API Tokens → Создать. Показывается только один раз — скопируйте и вставьте сюда без пробелов."
 
 msgid "Webhook Secret"
 msgstr "Секрет вебхука"
 
-msgid "Merchant HMAC secret (visible on the merchant edit page in RENOVAX). Used to validate the X-Renovax-Signature header on incoming webhooks."
-msgstr "HMAC-секрет продавца (виден на странице редактирования продавца в RENOVAX). Используется для проверки заголовка X-Renovax-Signature входящих вебхуков."
+msgid "Merchant HMAC secret (visible on the merchant edit page in RENOVAX Payments). Used to validate the X-Renovax-Signature header on incoming webhooks."
+msgstr "HMAC-секрет продавца (виден на странице редактирования продавца в RENOVAX Payments). Используется для проверки заголовка X-Renovax-Signature входящих вебхуков."
 
 msgid "Webhook URL"
 msgstr "URL вебхука"
 
-msgid "Register this URL as the merchant's webhook_url in RENOVAX:%s"
-msgstr "Зарегистрируйте этот URL как webhook_url продавца в RENOVAX:%s"
+msgid "Register this URL as the merchant's webhook_url in RENOVAX Payments:%s"
+msgstr "Зарегистрируйте этот URL как webhook_url продавца в RENOVAX Payments:%s"
 
 msgid "Invoice TTL (minutes)"
 msgstr "TTL счёта (минуты)"
@@ -93,35 +93,47 @@ msgstr "Журнал отладки"
 msgid "Log API requests and webhook events to WooCommerce → Status → Logs (renovax-*)."
 msgstr "Записывать API-запросы и вебхуки в WooCommerce → Статус → Журналы (renovax-*)."
 
-msgid "RENOVAX invoice creation failed: %s"
-msgstr "Не удалось создать счёт RENOVAX: %s"
+msgid "RENOVAX Payments invoice creation failed: %s"
+msgstr "Не удалось создать счёт RENOVAX Payments: %s"
 
-msgid "RENOVAX returned an incomplete response. Please try again."
-msgstr "RENOVAX вернул неполный ответ. Повторите попытку."
+msgid "RENOVAX Payments returned an incomplete response. Please try again."
+msgstr "RENOVAX Payments вернул неполный ответ. Повторите попытку."
 
-msgid "Awaiting RENOVAX payment (invoice %s)."
-msgstr "Ожидается оплата RENOVAX (счёт %s)."
+msgid "Awaiting RENOVAX Payments payment (invoice %s)."
+msgstr "Ожидается оплата RENOVAX Payments (счёт %s)."
 
 msgid "Order not found."
 msgstr "Заказ не найден."
 
-msgid "No RENOVAX invoice associated with this order."
-msgstr "С этим заказом не связан счёт RENOVAX."
+msgid "No RENOVAX Payments invoice associated with this order."
+msgstr "С этим заказом не связан счёт RENOVAX Payments."
 
-msgid "RENOVAX refund processed: %1$s (invoice %2$s)."
-msgstr "Возврат RENOVAX обработан: %1$s (счёт %2$s)."
+msgid "RENOVAX Payments refund processed: %1$s (invoice %2$s)."
+msgstr "Возврат RENOVAX Payments обработан: %1$s (счёт %2$s)."
 
-msgid "RENOVAX webhook received but order is already paid — no action."
-msgstr "Вебхук RENOVAX получен, но заказ уже оплачен — действий не требуется."
+msgid "RENOVAX Payments webhook received but order is already paid — no action."
+msgstr "Вебхук RENOVAX Payments получен, но заказ уже оплачен — действий не требуется."
 
-msgid "RENOVAX OVERPAID: gross %1$s %2$s, net %3$s, fee %4$s."
-msgstr "RENOVAX ПЕРЕПЛАТА: брутто %1$s %2$s, нетто %3$s, комиссия %4$s."
+msgid "RENOVAX Payments OVERPAID: gross %1$s %2$s, net %3$s, fee %4$s."
+msgstr "RENOVAX Payments ПЕРЕПЛАТА: брутто %1$s %2$s, нетто %3$s, комиссия %4$s."
 
-msgid "RENOVAX paid: gross %1$s %2$s, net %3$s, fee %4$s."
-msgstr "RENOVAX оплачено: брутто %1$s %2$s, нетто %3$s, комиссия %4$s."
+msgid "RENOVAX Payments paid: gross %1$s %2$s, net %3$s, fee %4$s."
+msgstr "RENOVAX Payments оплачено: брутто %1$s %2$s, нетто %3$s, комиссия %4$s."
 
-msgid "RENOVAX partial payment received (%s). Manual review required."
-msgstr "Получен частичный платёж RENOVAX (%s). Требуется ручная проверка."
+msgid "RENOVAX Payments partial payment received (%s). Manual review required."
+msgstr "Получен частичный платёж RENOVAX Payments (%s). Требуется ручная проверка."
 
-msgid "RENOVAX invoice expired without payment."
-msgstr "Счёт RENOVAX истёк без оплаты."
+msgid "RENOVAX Payments invoice expired without payment."
+msgstr "Счёт RENOVAX Payments истёк без оплаты."
+
+msgid "RENOVAX Payments did not accept the refund: %s"
+msgstr "RENOVAX Payments не принял возврат: %s"
+
+msgid "The customer paid in %1$s, not in %2$s: from WooCommerce only the full amount can be refunded. Make partial refunds in the RENOVAX Payments panel."
+msgstr "Клиент заплатил в %1$s, а не в %2$s: из WooCommerce можно вернуть только всю сумму. Частичные возвраты делайте в панели RENOVAX Payments."
+
+msgid "RENOVAX Payments received a second payment for this order (invoice %s). Refund it from the RENOVAX Payments panel if it is not due."
+msgstr "RENOVAX Payments получил второй платёж по этому заказу (счёт %s). Верните его из панели RENOVAX Payments, если он лишний."
+
+msgid "RENOVAX Payments: the invoice paid (%1$s %2$s, status %3$s) does not cover this order. Manual review required."
+msgstr "RENOVAX Payments: оплаченный счёт (%1$s %2$s, статус %3$s) не покрывает этот заказ. Требуется ручная проверка."

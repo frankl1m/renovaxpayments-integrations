@@ -26,7 +26,7 @@
 require('dotenv').config();
 const crypto  = require('node:crypto');
 const express = require('express');
-const { RenovaxClient } = require('./lib/renovax');
+const { RenovaxClient, covers } = require('./lib/renovax');
 const { ShopifyClient } = require('./lib/shopify');
 const { buyerFields } = require('./lib/buyer');
 
@@ -46,7 +46,9 @@ const renovax = new RenovaxClient({ apiBase: RENOVAX_API_BASE, token: RENOVAX_BE
 const shopify = new ShopifyClient({ shop: SHOPIFY_SHOP, token: SHOPIFY_ADMIN_TOKEN, apiVersion: SHOPIFY_API_VERSION });
 
 const app = express();
-app.use(express.raw({ type: 'application/json' }));
+app.use(express.raw({ type: '*/*', limit: '2mb' }));
+// Without a body express leaves an object here, which the HMAC functions reject with an exception.
+app.use((req, _res, next) => { if (!Buffer.isBuffer(req.body)) req.body = Buffer.alloc(0); next(); });
 
 const seenEvents = new Map();
 const EVENT_TTL  = 7 * 24 * 60 * 60 * 1000;
@@ -57,19 +59,27 @@ const isDuplicate = (id) => {
   return seenEvents.has(id);
 };
 
+function sameText(a, b) {
+  const [x, y] = [Buffer.from(String(a)), Buffer.from(String(b))];
+  return x.length === y.length && crypto.timingSafeEqual(x, y); // timingSafeEqual throws on different lengths
+}
+
 function verifyShopifyHmac(rawBody, headerHmac) {
   if (!SHOPIFY_WEBHOOK_SECRET || !headerHmac) return false;
   const digest = crypto.createHmac('sha256', SHOPIFY_WEBHOOK_SECRET).update(rawBody).digest('base64');
-  return crypto.timingSafeEqual(Buffer.from(digest), Buffer.from(headerHmac));
+  return sameText(digest, headerHmac);
 }
 
 function verifyRenovaxHmac(rawBody, headerSig) {
   if (!RENOVAX_WEBHOOK_SECRET || !headerSig) return false;
   const provided = String(headerSig).replace(/^sha256=/, '');
   const expected = crypto.createHmac('sha256', RENOVAX_WEBHOOK_SECRET).update(rawBody).digest('hex');
-  if (provided.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(provided));
+  return sameText(expected, provided);
 }
+
+const PAID = ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'];
+/** The last invoice written in the order note is the current one. */
+const currentInvoice = (note) => [...(note || '').matchAll(/RENOVAX Payments invoice (\S+)/g)].pop()?.[1];
 
 const apiAddress = (a) => a && ({
   first_name: a.first_name,
@@ -102,7 +112,11 @@ app.post('/webhooks/shopify/orders-create', async (req, res) => {
   const orderGid = `gid://shopify/Order/${order.id}`;
 
   try {
-    const invoice = await renovax.createInvoice({
+    const current = await shopify.getOrder(orderGid);
+    if (current.cancelledAt || PAID.includes(current.displayFinancialStatus)) {
+      return res.json({ ok: true, ignored: 'order_closed' });
+    }
+    const invoice = await renovax.payableInvoice({
       amount:             String(order.total_price),
       currency:           order.currency,
       client_remote_id:   String(order.id),
@@ -120,7 +134,7 @@ app.post('/webhooks/shopify/orders-create', async (req, res) => {
       },
     });
 
-    await shopify.addOrderNote(orderGid,
+    await shopify.addOrderNote(current,
       `RENOVAX Payments invoice ${invoice.id}\nPay URL: ${invoice.pay_url}`
     );
 
@@ -143,7 +157,7 @@ app.post('/webhooks/renovax', async (req, res) => {
   try { event = JSON.parse(req.body.toString('utf8')); }
   catch { return res.status(400).json({ ok: false, error: 'invalid_json' }); }
 
-  const eventType = req.get('X-Renovax-Event-Type') || event.event_type;
+  const eventType = event.event_type;
   const orderGid  = event.metadata?.shopify_order_gid
                   || (event.metadata?.shopify_order_id ? `gid://shopify/Order/${event.metadata.shopify_order_id}` : null);
 
@@ -153,23 +167,39 @@ app.post('/webhooks/renovax', async (req, res) => {
     switch (eventType) {
       case 'invoice.paid':
       case 'invoice.overpaid': {
+        if (event.status !== 'confirmed') return res.json({ ok: true, ignored: event.status });
         const order = await shopify.getOrder(orderGid);
-        if (order?.displayFinancialStatus !== 'PAID') await shopify.markOrderAsPaid(orderGid);
-        await shopify.addOrderNote(orderGid,
+        const total = order.totalPriceSet.shopMoney;
+        if (order.cancelledAt || !covers(event, total.amount, total.currencyCode)) {
+          await shopify.addOrderNote(order,
+            `RENOVAX Payments invoice ${event.invoice_id} was paid (${event.invoice_amount} ${event.invoice_currency}) but the order was canceled or its total changed. Manual review required.`
+          );
+          break;
+        }
+        if (!PAID.includes(order.displayFinancialStatus)) await shopify.markOrderAsPaid(orderGid);
+        await shopify.addOrderNote(order,
           `RENOVAX Payments ${eventType === 'invoice.overpaid' ? 'OVERPAID' : 'paid'}: gross ${event.amount_received_fiat || event.amount_received} ${event.invoice_currency || ''}, net ${event.amount_net_fiat || event.amount_net}, fee ${event.fee || 0}, tx ${event.tx_hash || 'n/a'}`
         );
         break;
       }
       case 'invoice.partial':
       case 'invoice.partial_settled': {
-        await shopify.addOrderNote(orderGid,
+        await shopify.addOrderNote(await shopify.getOrder(orderGid),
           `RENOVAX Payments partial payment: ${event.amount_received_fiat || event.amount_received}. Manual review required.`
         );
         break;
       }
       case 'invoice.expired': {
         const order = await shopify.getOrder(orderGid);
-        if (!order?.cancelledAt) await shopify.cancelOrder(orderGid);
+        if (order.cancelledAt || order.displayFinancialStatus !== 'PENDING') break;
+        if ((currentInvoice(order.note) ?? event.invoice_id) !== event.invoice_id) break; // a newer invoice is open
+        if (event.partial || Number(event.amount_received) > 0) {
+          await shopify.addOrderNote(order,
+            `RENOVAX Payments invoice ${event.invoice_id} expired with a partial payment. Manual review required.`
+          );
+          break;
+        }
+        await shopify.cancelOrder(orderGid);
         break;
       }
       default:
@@ -179,10 +209,14 @@ app.post('/webhooks/renovax', async (req, res) => {
     return res.json({ ok: true });
   } catch (err) {
     console.error('[renovax] webhook processing failed', err);
-    return res.status(500).json({ ok: false, error: 'internal' });
+    return res.status(503).json({ ok: false, error: 'internal' }); // RENOVAX retries a 503 for days
   }
 });
 
-app.listen(Number(PORT), () => {
-  console.log(`RENOVAX Payments Shopify connector listening on :${PORT}`);
-});
+if (require.main === module) {
+  app.listen(Number(PORT), () => {
+    console.log(`RENOVAX Payments Shopify connector listening on :${PORT}`);
+  });
+}
+
+module.exports = { app };

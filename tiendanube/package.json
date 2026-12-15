@@ -1,0 +1,20 @@
+{
+  "name": "renovax-tiendanube",
+  "version": "1.0.0",
+  "description": "RENOVAX Payments — Tiendanube / Nuvemshop app (hosted checkout, signed webhooks, refunds).",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "dotenv": "^16.4.5"
+  },
+  "license": "GPL-2.0-or-later",
+  "author": "RENOVAX"
+}

@@ -20,15 +20,27 @@
     return;
   }
 
-  fetch(`/api/configuration?saleorApiUrl=${encodeURIComponent(saleorApiUrl)}`)
-    .then(r => r.json())
-    .then(data => {
-      if (data.configured) {
-        showAlert('This Saleor instance is already configured. Submit again to replace credentials.', 'success');
-        if (data.config?.renovaxApiBase) form.renovaxApiBase.value = data.config.renovaxApiBase;
-      }
-    })
-    .catch(() => {});
+  // The Dashboard sends a signed user token in its "handshake" message, and a new one before it expires.
+  let token = '';
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || e.data?.type !== 'handshake' || !e.data.payload?.token) return;
+    const first = !token;
+    token = e.data.payload.token;
+    if (first) loadConfiguration();
+  });
+  window.parent.postMessage({ type: 'notifyReady', payload: { actionId: String(Date.now()) } }, '*');
+
+  function loadConfiguration() {
+    fetch(`/api/configuration?saleorApiUrl=${encodeURIComponent(saleorApiUrl)}`, { headers: { 'Authorization-Bearer': token } })
+      .then(r => r.json())
+      .then(data => {
+        if (data.configured) {
+          showAlert('This Saleor instance is already configured. Submit again to replace credentials.', 'success');
+          if (data.config?.renovaxApiBase) form.renovaxApiBase.value = data.config.renovaxApiBase;
+        }
+      })
+      .catch(() => {});
+  }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -43,7 +55,7 @@
     try {
       const res = await fetch('/api/configuration', {
         method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization-Bearer': token },
         body:    JSON.stringify(body),
       });
       const data = await res.json();

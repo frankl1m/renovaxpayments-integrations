@@ -138,7 +138,7 @@ if ($invoice && ($invoice['status'] ?? '') === 'Paid') {
 }
 
 // 3c) Idempotency: skip if this transaction ID was already recorded.
-$transidUse = $txHash !== '' ? $txHash : $invoiceId;
+$transidUse = preg_match('/^[A-Za-z0-9_\-\.:]{1,128}$/D', (string) $txHash) ? $txHash : $invoiceId;
 if (rnx_txid_exists($transidUse)) {
     logtransaction('renovaxpayments', $event, 'already_processed');
     rnx_exit(200, array('ok' => true, 'duplicate' => true));
@@ -298,7 +298,7 @@ function rnx_rewrite_invoice_from_net($invoiceid, $subtotal, $tax, $total, $note
     $sub   = number_format(floatval($subtotal), 3, '.', '');
     $tx    = number_format(floatval($tax),      3, '.', '');
     $tot   = number_format(floatval($total),    3, '.', '');
-    $nSafe = preg_replace('/[\x00-\x1F\x7F\'"\\]/', ' ', (string) $note);
+    $nSafe = preg_replace('/[\x00-\x1F\x7F\'"\\\\]/', ' ', (string) $note);
 
     $updated = dquery(
         "UPDATE `tbl_invoices` "

@@ -32,17 +32,17 @@ async function handleRenovaxWebhook(req, res, { apl, configStore }) {
   const rawBody    = req.body;
   const headerSig  = req.get('X-Renovax-Signature');
   const eventId    = req.get('X-Renovax-Event-Id');
-  const eventType  = req.get('X-Renovax-Event-Type');
 
   let event;
   try { event = JSON.parse(rawBody.toString('utf8')); }
   catch { return res.status(400).json({ ok: false, error: 'invalid_json' }); }
 
   const saleorApiUrl = event?.metadata?.saleor_api_url;
-  if (!saleorApiUrl) return res.status(400).json({ ok: false, error: 'missing_saleor_api_url' });
+  if (!saleorApiUrl) return res.json({ ok: true, ignored: 'unrelated_invoice' });
 
   const cfg = await configStore.get(saleorApiUrl);
-  if (!cfg) return res.status(404).json({ ok: false, error: 'unknown_tenant' });
+  // 503 is retried for days; three 404 answers would disable the merchant's webhook.
+  if (!cfg) return res.status(503).json({ ok: false, error: 'unknown_tenant' });
 
   if (!verifyHmac(cfg.renovaxWebhookSecret, rawBody, headerSig)) {
     return res.status(401).json({ ok: false, error: 'invalid_signature' });
@@ -51,16 +51,20 @@ async function handleRenovaxWebhook(req, res, { apl, configStore }) {
   if (isDuplicate(eventId)) return res.json({ ok: true, duplicate: true });
 
   const auth = await apl.get(saleorApiUrl);
-  if (!auth) return res.status(404).json({ ok: false, error: 'unknown_app_install' });
+  if (!auth) return res.status(503).json({ ok: false, error: 'unknown_app_install' });
 
-  const mapped = mapRenovaxEvent(eventType || event.event_type);
-  if (!mapped) return res.json({ ok: true, ignored: eventType });
+  const eventType = event.event_type;
+  const mapped = mapRenovaxEvent(eventType);
+  if (!mapped || (mapped.type === 'CHARGE_SUCCESS' && event.status !== 'confirmed')) {
+    return res.json({ ok: true, ignored: eventType });
+  }
 
   const transactionId = event?.metadata?.saleor_transaction_id;
   if (!transactionId) return res.status(400).json({ ok: false, error: 'missing_saleor_transaction_id' });
 
   const saleor = new SaleorClient({ saleorApiUrl, appToken: auth.token });
   try {
+    if (mapped.type === 'CHARGE_SUCCESS') await configStore.set(`received:${event.invoice_id}`, { currency: event.currency });
     await saleor.transactionEventReport({
       id:           transactionId,
       type:         mapped.type,
@@ -74,7 +78,7 @@ async function handleRenovaxWebhook(req, res, { apl, configStore }) {
     return res.json({ ok: true });
   } catch (err) {
     console.error('[renovax->saleor] transactionEventReport failed', err);
-    return res.status(500).json({ ok: false, error: 'saleor_report_failed', detail: err.message });
+    return res.status(503).json({ ok: false, error: 'saleor_report_failed', detail: err.message });
   }
 }
 

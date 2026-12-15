@@ -15,6 +15,7 @@ automáticamente.
 | `includes/class-renovax-api-client.php` | Cliente HTTP de la API merchant |
 | `includes/class-wc-gateway-renovax.php` | Gateway `WC_Payment_Gateway` |
 | `includes/class-renovax-webhook.php` | Receptor del webhook firmado |
+| `includes/class-renovax-blocks.php` + `assets/blocks.js` | Soporte del checkout de bloques |
 | `assets/icon.png` | Icono mostrado en el checkout |
 | `languages/*.po` + `*.pot` | Traducciones: en, es, fr, pt_BR, ru, ar |
 | `readme.txt` | Cabecera estándar de wp.org |
@@ -28,7 +29,7 @@ Sin cambios en la base de datos. Sin dependencias Composer.
 | Requisito | Detalle |
 | --- | --- |
 | WordPress | 6.0+ |
-| WooCommerce | 8.0+ (compatible con HPOS — High-Performance Order Storage) |
+| WooCommerce | 8.0+ (compatible con HPOS — High-Performance Order Storage). Checkout clásico y checkout de bloques |
 | PHP | 7.4+ con `hash` y la HTTP API estándar de WP |
 | HTTPS | Obligatorio — RENOVAX Payments solo entrega webhooks a URLs `https://` |
 | Salida HTTPS | TCP 443 abierto hacia `payments.renovax.net` |
@@ -92,8 +93,9 @@ Cópiala y pégala en la configuración del merchant en RENOVAX Payments como
 
 1. El cliente elige **RENOVAX Payments** en el checkout.
 2. El plugin llama a `POST {api}/api/v1/merchant/invoices` enviando el ID del
-   pedido WC como `client_remote_id` (idempotente — un reintento devuelve la
-   misma invoice, sin doble cobro).
+   pedido WC como `client_remote_id` (un reintento devuelve la misma invoice,
+   sin doble cobro). Si esa invoice expiró o cambió el total, el plugin crea
+   una nueva.
 3. El cliente es redirigido al `pay_url` y elige **Crypto / Stripe / PayPal**
    en el checkout hospedado de RENOVAX Payments.
 4. Cuando el pago se confirma, RENOVAX Payments envía un webhook firmado a
@@ -104,13 +106,17 @@ Cópiala y pégala en la configuración del merchant en RENOVAX Payments como
 
 | `event_type` | Acción en WooCommerce |
 | --- | --- |
-| `invoice.paid` | `payment_complete()` + nota con bruto/neto/comisión |
+| `invoice.paid` | `payment_complete()` + nota con bruto/neto/comisión. `on-hold` si la invoice no cubre el pedido |
 | `invoice.overpaid` | `payment_complete()` + nota destacada de sobrepago |
 | `invoice.partial` | Estado `on-hold` + nota de revisión manual |
-| `invoice.expired` | Estado `cancelled` (solo si no estaba ya pagado) |
+| `invoice.expired` | Estado `cancelled`, solo si el pedido sigue `pending` y es su invoice actual |
 
 Refunds: desde el panel WC se llama a
-`POST /api/v1/merchant/invoices/{id}/refund` (totales o parciales).
+`POST /api/v1/merchant/invoices/{id}/refund`. El reembolso parcial solo
+funciona si el cliente pagó en la moneda del pedido. Si pagó en otra (p. ej.
+USDT), WooCommerce solo puede reembolsar el importe completo: haz los parciales
+en el panel de RENOVAX Payments. Lo mismo vale para pedidos pagados antes de la
+1.1.0.
 
 ---
 
