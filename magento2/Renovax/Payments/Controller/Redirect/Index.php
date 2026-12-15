@@ -63,7 +63,11 @@ class Index implements HttpGetActionInterface
                     'magento_email'           => (string) $order->getCustomerEmail(),
                     'magento_store'           => (string) $store->getCode(),
                 ],
-            ]);
+            ] + Client::buyerFields(
+                $order->getCustomerEmail(),
+                $this->apiAddress($order->getBillingAddress()),
+                $this->apiAddress($order->getShippingAddress())
+            ));
 
             $order->setData('renovax_invoice_id', $invoice['id']);
             $order->addCommentToStatusHistory(
@@ -77,5 +81,21 @@ class Index implements HttpGetActionInterface
             $this->checkoutSession->restoreQuote();
             return $redirect->setPath('checkout/cart');
         }
+    }
+
+    /** Virtual orders have no shipping address. */
+    private function apiAddress($address): array
+    {
+        return $address ? [
+            'first_name'    => $address->getFirstname(),
+            'last_name'     => $address->getLastname(),
+            'phone'         => $address->getTelephone(),
+            'address_line1' => $address->getStreetLine(1),
+            'address_line2' => $address->getStreetLine(2),
+            'city'          => $address->getCity(),
+            'state'         => $address->getRegion(),
+            'postal_code'   => $address->getPostcode(),
+            'country'       => $address->getCountryId(),
+        ] : [];
     }
 }

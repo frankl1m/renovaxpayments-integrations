@@ -28,6 +28,7 @@ const crypto  = require('node:crypto');
 const express = require('express');
 const { RenovaxClient } = require('./lib/renovax');
 const { ShopifyClient } = require('./lib/shopify');
+const { buyerFields } = require('./lib/buyer');
 
 const {
   RENOVAX_API_BASE,
@@ -70,6 +71,18 @@ function verifyRenovaxHmac(rawBody, headerSig) {
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(provided));
 }
 
+const apiAddress = (a) => a && ({
+  first_name: a.first_name,
+  last_name: a.last_name,
+  phone: a.phone,
+  address_line1: a.address1,
+  address_line2: a.address2,
+  city: a.city,
+  state: a.province,
+  postal_code: a.zip,
+  country: a.country_code,
+});
+
 app.get('/healthz', (_req, res) => res.json({ ok: true }));
 
 app.post('/webhooks/shopify/orders-create', async (req, res) => {
@@ -97,6 +110,7 @@ app.post('/webhooks/shopify/orders-create', async (req, res) => {
       cancel_url:         order.order_status_url || `https://${SHOPIFY_SHOP}/account/orders/${order.token}`,
       order_url:          order.order_status_url || `https://${SHOPIFY_SHOP}/account/orders/${order.token}`,
       expires_in_minutes: Math.max(1, Math.min(1440, parseInt(INVOICE_TTL_MINUTES, 10) || 15)),
+      ...buyerFields(order.email || order.contact_email, apiAddress(order.billing_address), apiAddress(order.shipping_address)),
       metadata: {
         shopify_order_id:   String(order.id),
         shopify_order_name: order.name,

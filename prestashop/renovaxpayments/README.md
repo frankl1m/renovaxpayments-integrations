@@ -207,6 +207,13 @@ RENOVAX Payments ──▶ POST /…&controller=webhook ──▶ HMAC OK ──
   con una nota: revísalo antes de enviar.
 - Si el invoice caducó o el carrito cambió, volver a pulsar «Pagar» crea un invoice nuevo; si no, reutiliza el mismo.
 
+### Datos del comprador
+
+Al crear el invoice se envían el email del cliente, la **dirección de facturación** (`billing`, y su nombre como
+`customer_name`) y la **dirección de entrega** (`shipping`, salvo en carritos virtuales). RENOVAX Payments los compara
+con quien paga: si no coinciden, el pago puede quedar en revisión. Una dirección sin calle, ciudad, código postal o país
+se omite; su nombre y teléfono sí se envían.
+
 ### Botón «Detalles de la orden»
 
 El módulo envía `order_url` al crear el invoice, y el checkout muestra un botón que abre una página de

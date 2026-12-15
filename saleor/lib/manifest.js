@@ -9,6 +9,9 @@
 function buildManifest({ appUrl, version = '1.0.0' }) {
   const base = appUrl.replace(/\/+$/, '');
 
+  const address   = '{ firstName lastName phone streetAddress1 streetAddress2 city countryArea postalCode country { code } }';
+  const addresses = `billingAddress ${address} shippingAddress ${address}`;
+
   const subscription = (event, payload) => ({
     name:        event,
     asyncEvents: [],
@@ -46,7 +49,7 @@ function buildManifest({ appUrl, version = '1.0.0' }) {
       subscription('PAYMENT_GATEWAY_INITIALIZE_SESSION',
         'subscription { event { ... on PaymentGatewayInitializeSession { sourceObject { __typename ... on Checkout { id } ... on Order { id } } amount data } } }'),
       subscription('TRANSACTION_INITIALIZE_SESSION',
-        'subscription { event { ... on TransactionInitializeSession { transaction { id } sourceObject { __typename ... on Checkout { id channel { slug currencyCode } languageCode email totalPrice { gross { amount currency } } } ... on Order { id channel { slug currencyCode } languageCodeEnum userEmail total { gross { amount currency } } } } action { amount currency actionType } merchantReference data } } }'),
+        `subscription { event { ... on TransactionInitializeSession { transaction { id } sourceObject { __typename ... on Checkout { id channel { slug currencyCode } languageCode email totalPrice { gross { amount currency } } ${addresses} } ... on Order { id channel { slug currencyCode } languageCodeEnum userEmail total { gross { amount currency } } ${addresses} } } action { amount currency actionType } merchantReference data } } }`),
       subscription('TRANSACTION_PROCESS_SESSION',
         'subscription { event { ... on TransactionProcessSession { transaction { id pspReference } action { amount currency actionType } data } } }'),
       subscription('TRANSACTION_CHARGE_REQUESTED',

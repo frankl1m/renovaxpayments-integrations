@@ -184,6 +184,7 @@ function _renovaxpayments_http_post($url, $payload, $token, $invoiceId)
 // ---------------------------------------------------------------------------
 function renovaxpayments_link($params)
 {
+    $client      = $params['clientdetails'] ?? [];
     $apiBase     = rtrim($params['api_base_url'] ?: 'https://payments.renovax.net', '/');
     $token       = trim($params['bearer_token'] ?? '');
     $ttl         = (int) (($params['invoice_ttl_minutes'] ?? '') ?: 15);
@@ -229,7 +230,17 @@ function renovaxpayments_link($params)
             'whmcs_email'     => $clientEmail,
             'whmcs_systemurl' => $params['systemurl'] ?? '',
         ],
-    ];
+    ] + _renovaxpayments_buyer_fields($clientEmail, [
+        'first_name'    => $client['firstname'] ?? '',
+        'last_name'     => $client['lastname'] ?? '',
+        'phone'         => $client['phonenumber'] ?? '',
+        'address_line1' => $client['address1'] ?? '',
+        'address_line2' => $client['address2'] ?? '',
+        'city'          => $client['city'] ?? '',
+        'state'         => $client['state'] ?? '',
+        'postal_code'   => $client['postcode'] ?? '',
+        'country'       => $client['country'] ?? '',
+    ]);
 
     $result = _renovaxpayments_http_post($apiBase . '/api/v1/merchant/invoices', $payload, $token, $invoiceId);
     if (is_string($result)) {
@@ -260,6 +271,43 @@ function renovaxpayments_link($params)
     return '<a class="btn btn-success btn-lg" style="background-color:#198754;border-color:#198754;color:#fff;width:100%;" href="' . $payUrl . '">'
          . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . ' &middot; RENOVAX Payments'
          . '</a>';
+}
+
+/**
+ * Buyer data for the invoice, limited to what the API accepts: a value it rejects would block the payment.
+ * Addresses use the API keys. An incomplete address is dropped, keeping name and phone.
+ */
+function _renovaxpayments_buyer_fields($email, array $billing, array $shipping = array())
+{
+    $limits = array(
+        'first_name' => 80, 'last_name' => 80, 'phone' => 30, 'address_line1' => 200, 'address_line2' => 200,
+        'city' => 100, 'state' => 100, 'postal_code' => 20, 'country' => 2,
+    );
+    $fields = array();
+    foreach (array('billing' => $billing, 'shipping' => $shipping) as $type => $address) {
+        $address['country'] = preg_match('/^[a-z]{2}$/iD', trim((string) ($address['country'] ?? '')))
+            ? strtoupper(trim($address['country'])) : '';
+        $clean = array();
+        foreach ($limits as $key => $max) {
+            if (preg_match('/^.{1,' . $max . '}/us', trim((string) ($address[$key] ?? '')), $match)) {
+                $clean[$key] = $match[0];
+            }
+        }
+        if (!isset($clean['address_line1'], $clean['city'], $clean['postal_code'], $clean['country'])) {
+            $clean = array_intersect_key($clean, array('first_name' => 1, 'last_name' => 1, 'phone' => 1));
+        }
+        if ($clean) {
+            $fields[$type] = $clean;
+        }
+    }
+    $name = trim(($fields['billing']['first_name'] ?? '') . ' ' . ($fields['billing']['last_name'] ?? ''));
+    if ($name !== '') {
+        $fields['customer_name'] = preg_match('/^.{1,150}/us', $name, $match) ? $match[0] : '';
+    }
+    if (filter_var(trim((string) $email), FILTER_VALIDATE_EMAIL)) {
+        $fields['customer_email'] = trim((string) $email);
+    }
+    return $fields;
 }
 
 // ---------------------------------------------------------------------------

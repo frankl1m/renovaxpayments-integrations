@@ -134,7 +134,11 @@ class WC_Gateway_Renovax extends WC_Payment_Gateway
                 'wc_email'     => (string) $order->get_billing_email(),
                 'wc_site_url'  => home_url('/'),
             ],
-        ];
+        ] + Renovax_API_Client::buyer_fields(
+            $order->get_billing_email(),
+            $this->api_address($order->get_address('billing')),
+            $this->api_address($order->get_address('shipping'))
+        );
 
         $response = $client->create_invoice($payload);
 
@@ -168,6 +172,15 @@ class WC_Gateway_Renovax extends WC_Payment_Gateway
             'result'   => 'success',
             'redirect' => $response['pay_url'],
         ];
+    }
+
+    private function api_address(array $address)
+    {
+        return [
+            'address_line1' => $address['address_1'] ?? '',
+            'address_line2' => $address['address_2'] ?? '',
+            'postal_code'   => $address['postcode'] ?? '',
+        ] + $address;
     }
 
     public function process_refund($order_id, $amount = null, $reason = '')

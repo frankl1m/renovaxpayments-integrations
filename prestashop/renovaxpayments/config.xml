@@ -2,7 +2,7 @@
 <module>
     <name>renovaxpayments</name>
     <displayName><![CDATA[RENOVAX Payments]]></displayName>
-    <version><![CDATA[1.2.0]]></version>
+    <version><![CDATA[1.2.1]]></version>
     <description><![CDATA[Multi-platform payment gateway: Crypto (USDT, USDC, EURC, DAI on multiple chains), Stripe (cards), PayPal and more — single hosted checkout.]]></description>
     <author><![CDATA[RENOVAX Payments]]></author>
     <tab><![CDATA[payments_gateways]]></tab>

@@ -8,6 +8,19 @@
 
 const { RenovaxClient, RenovaxError } = require('../lib/renovax');
 const { toRenovaxLocale }              = require('../lib/locale');
+const { buyerFields }                  = require('../lib/buyer');
+
+const apiAddress = (a) => a && ({
+  first_name: a.firstName,
+  last_name: a.lastName,
+  phone: a.phone,
+  address_line1: a.streetAddress1,
+  address_line2: a.streetAddress2,
+  city: a.city,
+  state: a.countryArea,
+  postal_code: a.postalCode,
+  country: a.country?.code,
+});
 
 module.exports = async function transactionInitialize({ event, config, saleorApiUrl, ttlMinutes }) {
   const evt        = event?.event || event;
@@ -47,6 +60,7 @@ module.exports = async function transactionInitialize({ event, config, saleorApi
       order_url:          evt.data?.orderUrl,
       expires_in_minutes: Math.max(1, Math.min(1440, parseInt(ttlMinutes, 10) || 30)),
       locale,
+      ...buyerFields(email, apiAddress(source.billingAddress), apiAddress(source.shippingAddress)),
       metadata: {
         saleor_api_url:        saleorApiUrl,
         saleor_source_type:    sourceType,

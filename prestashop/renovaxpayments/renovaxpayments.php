@@ -28,7 +28,7 @@ class RenovaxPayments extends PaymentModule
     {
         $this->name                   = 'renovaxpayments';
         $this->tab                    = 'payments_gateways';
-        $this->version                = '1.2.0';
+        $this->version                = '1.2.1';
         $this->author                 = 'RENOVAX Payments';
         $this->controllers            = array('validation', 'webhook', 'return', 'cancel', 'details');
         $this->currencies             = true;

@@ -20,6 +20,7 @@ const express  = require('express');
 const { RenovaxClient } = require('./lib/renovax');
 const { submitWixEvent } = require('./lib/submit-event');
 const { verifyWixJws }  = require('./lib/wix-jws');
+const { buyerFields }   = require('./lib/buyer');
 
 const {
   RENOVAX_API_BASE,
@@ -62,6 +63,17 @@ function decodeWix(req, res) {
   return decoded;
 }
 
+const apiAddress = (a) => a && ({
+  first_name: a.firstName,
+  last_name: a.lastName,
+  phone: a.phone,
+  address_line1: a.address || [a.street, a.houseNumber].filter(Boolean).join(' '),
+  city: a.city,
+  state: a.state,
+  postal_code: a.zipCode,
+  country: a.countryCode,
+});
+
 app.get('/healthz', (_req, res) => res.json({ ok: true }));
 
 /**
@@ -103,6 +115,8 @@ app.post('/v1/create-transaction', async (req, res) => {
   const amountM  = order.description?.totalAmount ?? order.totalAmount?.amount ?? tx.amount;
   const currency = order.description?.currency || order.totalAmount?.currency || tx.currency || 'USD';
   const wixTxId  = data.wixTransactionId || tx.wixTransactionId;
+  const { billingAddress, shippingAddress } = order.description || {};
+  const email    = billingAddress?.email || order.buyerInfo?.email || '';
 
   if (!wixTxId) return res.status(400).json({ errorCode: 'MISSING_TRANSACTION_ID' });
   try {
@@ -113,11 +127,12 @@ app.post('/v1/create-transaction', async (req, res) => {
       success_url:        order.returnUrls?.successUrl || '',
       cancel_url:         order.returnUrls?.cancelUrl || order.returnUrls?.errorUrl || '',
       expires_in_minutes: Math.max(1, Math.min(1440, parseInt(INVOICE_TTL_MINUTES, 10) || 15)),
+      ...buyerFields(email, apiAddress(billingAddress), apiAddress(shippingAddress)),
       metadata: {
         wix_app_id:         WIX_APP_ID,
         wix_transaction_id: String(wixTxId),
         wix_order_id:       String(order.id || ''),
-        wix_buyer_email:    String(order.buyerInfo?.email || ''),
+        wix_buyer_email:    String(email),
       },
     });
 

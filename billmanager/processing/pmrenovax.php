@@ -190,6 +190,7 @@ function renovax_prepare_payment(array $input): void
         'amount'             => number_format((float) $amount, 2, '.', ''),
         'currency'           => $currency,
         'client_remote_id'   => $billmgrId,
+        'customer_email'     => filter_var($email, FILTER_VALIDATE_EMAIL) ?: null,
         'success_url'        => $returnUrl,
         'cancel_url'         => $returnUrl,
         'expires_in_minutes' => max(1, min(1440, $cfg['ttl'])),

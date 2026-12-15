@@ -53,6 +53,19 @@ The checkout can show an **Order details** button so customers can review what t
 
 Wix, WebX and BILLmanager do not provide an order page, so no button is shown.
 
+### Buyer data
+
+These integrations send the buyer's data when creating the invoice. RENOVAX Payments compares it with the payer, and a mismatch can hold the payment for review.
+
+| Platform | Name | Email | Billing | Shipping |
+|---|---|---|---|---|
+| WooCommerce / PrestaShop / Magento 2 / Shopify / Saleor / Wix | Yes | Yes | Yes | Yes |
+| WHMCS | Yes | Yes | Yes | No |
+| DHRU Fusion | Yes | Yes | With **Send billing address** on | No |
+| WebX / BILLmanager | No | Yes | No | No |
+
+Only data the platform provides is sent. An address without street, city, postal code or country is left out, keeping the name and phone. On Saleor, reinstall the app after updating so it receives the addresses. On Shopify, the app needs access to protected customer data.
+
 ## Support
 
 - 🌐 [payments.renovax.net](https://payments.renovax.net)
@@ -114,6 +127,19 @@ El checkout puede mostrar un botón **Detalles de la orden** para que el cliente
 | Saleor | La `orderUrl` que tu tienda pase en el `data` de `transactionInitialize` |
 
 Wix, WebX y BILLmanager no ofrecen una página del pedido, así que no se muestra el botón.
+
+### Datos del comprador
+
+Estas integraciones envían los datos del comprador al crear la factura. RENOVAX Payments los compara con quien paga y, si no coinciden, puede retener el pago para revisarlo.
+
+| Plataforma | Nombre | Email | Facturación | Envío |
+|---|---|---|---|---|
+| WooCommerce / PrestaShop / Magento 2 / Shopify / Saleor / Wix | Sí | Sí | Sí | Sí |
+| WHMCS | Sí | Sí | Sí | No |
+| DHRU Fusion | Sí | Sí | Con **Send billing address** activado | No |
+| WebX / BILLmanager | No | Sí | No | No |
+
+Solo se envían los datos que da la plataforma. Una dirección sin calle, ciudad, código postal o país se omite, pero se mantienen el nombre y el teléfono. En Saleor, reinstala la app después de actualizar para que reciba las direcciones. En Shopify, la app necesita acceso a los datos protegidos de clientes.
 
 ## Soporte
 

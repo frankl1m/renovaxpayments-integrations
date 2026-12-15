@@ -204,6 +204,13 @@ RENOVAX Payments ──▶ POST /…&controller=webhook ──▶ HMAC OK ──
   `PS_OS_ERROR` with a note: review it before shipping.
 - If the invoice expired or the cart changed, clicking "Pay" again creates a new invoice; otherwise it reuses the same one.
 
+### Buyer data
+
+The customer's email, the **invoice address** (`billing`, and its name as `customer_name`) and the **delivery address**
+(`shipping`, except for virtual carts) are sent when creating the invoice. RENOVAX Payments compares them with the
+payer: if they do not match, the payment may be held for review. An address without street, city, postal code or country
+is left out; its name and phone are still sent.
+
 ### "Order details" button
 
 The module sends `order_url` when creating the invoice, and the checkout shows a button that opens a

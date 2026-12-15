@@ -80,6 +80,13 @@ class RenovaxPaymentsValidationModuleFrontController extends ModuleFrontControll
             ),
         );
 
+        // Who should be paying: RENOVAX Payments compares it with the name of the payer.
+        $payload += RenovaxApiClient::buyerFields(
+            $customer->email,
+            self::apiAddress($cart->id_address_invoice),
+            $cart->isVirtualCart() ? array() : self::apiAddress($cart->id_address_delivery)
+        );
+
         $orderUrl = $this->module->detailsUrl((int) $cart->id);
         if ($orderUrl !== '') {
             $payload['order_url'] = $orderUrl;
@@ -118,6 +125,23 @@ class RenovaxPaymentsValidationModuleFrontController extends ModuleFrontControll
         ));
 
         Tools::redirect($state === 'payable' ? $response['pay_url'] : $successUrl);
+    }
+
+    private static function apiAddress($idAddress)
+    {
+        $address = new Address((int) $idAddress);
+
+        return array(
+            'first_name'    => $address->firstname,
+            'last_name'     => $address->lastname,
+            'phone'         => $address->phone ?: $address->phone_mobile,
+            'address_line1' => $address->address1,
+            'address_line2' => $address->address2,
+            'city'          => $address->city,
+            'state'         => $address->id_state ? State::getNameById((int) $address->id_state) : '',
+            'postal_code'   => $address->postcode,
+            'country'       => $address->id_country ? Country::getIsoById((int) $address->id_country) : '',
+        );
     }
 
     /** payable: send the customer to pay. waiting: already paid or under review. dead: a new invoice is needed. */

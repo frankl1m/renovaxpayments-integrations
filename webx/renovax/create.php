@@ -73,6 +73,7 @@ $result = rx_renovax()->createInvoice([
     'amount'             => number_format($amount, 2, '.', ''),
     'currency'           => $currency,
     'client_remote_id'   => $remoteId,
+    'customer_email'     => filter_var((string) $webxUser['email'], FILTER_VALIDATE_EMAIL) ?: null,
     'success_url'        => $publicUrl . '/index.php?status=ok',
     'cancel_url'         => $publicUrl . '/index.php?status=cancel',
     'expires_in_minutes' => max(1, min(1440, (int) $cfg['renovax']['invoice_ttl_minutes'])),
